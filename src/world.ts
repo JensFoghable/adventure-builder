@@ -133,7 +133,7 @@ export class World {
   editable(x: number, y: number, z: number): boolean {
     if (!this.inside(x, y, z)) return false;
     if (y === this.minY) return false;
-    if (y >= 0 && !this.inOpening(x, z)) return false;
+    if (y === 0 && !this.inOpening(x, z)) return false;
     return true;
   }
 

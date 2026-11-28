@@ -145,9 +145,6 @@ def content_cells(adv, g):
             for y in range(g["minY"], g["maxY"] + 1):
                 if y == 0 and not hole:
                     continue
-                if y > 0 and not hole:
-                    out[(x, S + y, z)] = AIR
-                    continue
                 state = given.get((x, y, z), AIR)
                 if state == "deck":
                     continue

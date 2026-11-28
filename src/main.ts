@@ -54,6 +54,7 @@ app.innerHTML = `
   <div id="banner" class="banner" hidden></div>
   <div id="hover" class="hover-info"></div>
   <div id="keys-pop" class="keys-pop" hidden></div>
+  <div id="full-prompt" class="full-prompt" role="dialog" aria-label="Full screen" hidden></div>
 </main>
 <aside class="right">
   <nav class="tabs" id="tabs">
@@ -119,6 +120,7 @@ function updateHint() {
 function enterFly() {
   if (fly.on || playing) return;
   fly.on = true;
+  fullPrompt("fly");
   controls.enabled = false;
   const d = new THREE.Vector3();
   stage.camera.getWorldDirection(d);
@@ -430,7 +432,7 @@ function plateDiagram(): string {
     <text x="104" y="${12 + height * scale / 2 + 3}" class="pd-label" text-anchor="end">+${height}</text>
     <text x="104" y="${gy + depth * scale / 2 + 3}" class="pd-label" text-anchor="end">−${depth}</text>
   </svg>`;
-  return `${top}${side}<p class="pd-cap"><span>From above: the ink square is the hole players dig through.</span><span>From the side: ${height} layers up, ${depth} down to bedrock.</span></p>`;
+  return `${top}${side}<p class="pd-cap"><span>From above: the ink square is the hole players dig through. Trees and roofs may hang out over the deck.</span><span>From the side: ${height} layers up, ${depth} down to bedrock.</span></p>`;
 }
 
 function chestPanel(): string {
@@ -967,7 +969,7 @@ function click(e: PointerEvent) {
     const upper = point.y - Math.floor(point.y) > 0.5;
     const list = placements(block, target, hit.normal, lookFacing(), upper);
     if (adv.chest && list.some(([c]) => c[0] === adv.chest!.pos[0] && c[1] === adv.chest!.pos[1] && c[2] === adv.chest!.pos[2])) { toast("That is the chest's spot"); return; }
-    if (!list.every(([c]) => world.editable(c[0], c[1], c[2]))) { toast(target[1] >= 0 ? "Above ground you can only build inside the hole" : "You cannot build there"); return; }
+    if (!list.every(([c]) => world.editable(c[0], c[1], c[2]))) { toast(target[1] === 0 ? "The deck around the hole stays as it is. Build on top of it instead." : "You cannot build there"); return; }
     if (!list.every(([c]) => world.get(c[0], c[1], c[2]) === AIR || info(world.get(c[0], c[1], c[2]))?.shape === "liquid" || info(world.get(c[0], c[1], c[2]))?.shape === "cross")) return;
     for (const [c, s] of list) world.set(c[0], c[1], c[2], s);
     commit();
@@ -1013,7 +1015,7 @@ function click(e: PointerEvent) {
     return;
   }
   if (tool === "mob") {
-    if (!world.editable(target[0], target[1], target[2]) || world.get(target[0], target[1], target[2]) !== AIR) { toast(target[1] >= 0 ? "Above ground, mobs go inside the hole" : "Mobs need an empty spot"); return; }
+    if (!world.editable(target[0], target[1], target[2]) || world.get(target[0], target[1], target[2]) !== AIR) { toast("Mobs need an empty spot on the plate"); return; }
     if (adv.mobs.length >= 64) { toast("At most 64 mobs"); return; }
     adv.mobs.push({ id: mob, pos: [target[0] + 0.5, target[1], target[2] + 0.5], yaw: Math.round(Math.random() * 8) * (Math.PI / 4) });
     commit();
@@ -1099,6 +1101,7 @@ function showStart(canClose: boolean) {
     tab = "adventure";
     load(adventure, w);
     toast("Dig a hole, build something, and place the chest");
+    fullPrompt("start");
   };
   $("#n-example").onclick = () => { const ex = leverCellar(); s.hidden = true; tab = "rules"; load(ex.adventure, ex.world); toast("Press Test it to play the example"); };
   if (canClose) $("#n-close").onclick = () => { s.hidden = true; };
@@ -1215,22 +1218,42 @@ document.addEventListener("keydown", (e) => {
 type KeyboardLock = { lock?: (codes?: string[]) => Promise<void>; unlock?: () => void };
 const kbd = (navigator as unknown as { keyboard?: KeyboardLock }).keyboard;
 let ctrlTipShown = false;
-function updateFull() {
-  const on = !!document.fullscreenElement;
-  $("#full-btn").classList.toggle("on", on);
-  $("#full-btn").lastChild!.textContent = on ? "Exit full screen" : "Full screen";
+function fullPrompt(reason: "start" | "fly") {
+  if (document.fullscreenElement || playing) return;
+  try { if (localStorage.getItem("adventure-builder:no-full-prompt")) return; } catch { }
+  const key = `full-prompt-${reason}`;
+  if ((window as unknown as Record<string, boolean>)[key]) return;
+  (window as unknown as Record<string, boolean>)[key] = true;
+  const el = $("#full-prompt");
+  el.hidden = false;
+  el.innerHTML = `<div class="fp-ic">${ICON.full}</div>
+    <div class="fp-text"><b>Build in full screen</b><span>${reason === "fly" ? "You are flying. In full screen Ctrl+W can't close the tab by accident, and you get more room." : "More room for the plate, and Ctrl+W can't close the tab by accident while you fly."}</span></div>
+    <div class="fp-actions"><button type="button" class="primary" id="fp-go">${ICON.full}Go full screen</button><button type="button" class="quiet" id="fp-later">Not now</button><button type="button" class="quiet" id="fp-never">Don't ask again</button></div>`;
+  $("#fp-go").onclick = () => { el.hidden = true; void goFull(); };
+  $("#fp-later").onclick = () => { el.hidden = true; };
+  $("#fp-never").onclick = () => { el.hidden = true; try { localStorage.setItem("adventure-builder:no-full-prompt", "1"); } catch { } };
 }
-$("#full-btn").onclick = async () => {
+
+async function goFull() {
   try {
-    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
     await document.documentElement.requestFullscreen();
     await kbd?.lock?.();
     toast(kbd?.lock ? "Full screen: Ctrl+W can no longer close the tab. Hold Esc to leave." : "Full screen. This browser cannot lock Ctrl+W, so pick another Down key under Keys.");
   } catch {
     toast("Full screen was blocked by the browser");
   }
+}
+
+function updateFull() {
+  const on = !!document.fullscreenElement;
+  $("#full-btn").classList.toggle("on", on);
+  $("#full-btn").lastChild!.textContent = on ? "Exit full screen" : "Full screen";
+}
+$("#full-btn").onclick = async () => {
+  if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+  await goFull();
 };
-document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) kbd?.unlock?.(); updateFull(); });
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) kbd?.unlock?.(); else $("#full-prompt").hidden = true; updateFull(); });
 document.addEventListener("keydown", (e) => {
   if (ctrlTipShown || document.fullscreenElement || !e.ctrlKey || !fly.on) return;
   if (bound("down") !== "ControlLeft" && bound("slow") !== "ControlLeft") return;
@@ -1257,6 +1280,7 @@ if (draft) {
   try {
     const a = JSON.parse(draft) as Adventure;
     load(a);
+    setTimeout(() => fullPrompt("start"), 900);
   } catch {
     const ex = leverCellar();
     load(ex.adventure, ex.world);
