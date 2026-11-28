@@ -1,0 +1,1183 @@
+import "./style.css";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { BLOCKS, CATEGORIES, Category, MOBS, RARITY_COLOR, Rarity, info, paletteFor } from "./blocks";
+import { leverCellar } from "./examples";
+import { ICON, mark } from "./icons";
+import { facingFromDir, placements } from "./place";
+import { Playtest } from "./play";
+import { describeAction, describeCell, describeWhen, toDefinition, validate } from "./rules";
+import { Stage, cellBox, raycast, solidForPick } from "./stage";
+import { formatState, parseState, prettyName, shortName } from "./state";
+import { Action, Adventure, AIR, CellTest, DECK, GROUNDS, PRESETS, Rule, Vec3, World, newAdventure } from "./world";
+
+type Tool = "build" | "mine" | "pick" | "fill" | "chest" | "mob";
+type Tab = "adventure" | "chest" | "mobs" | "rules" | "check";
+
+interface Pick {
+  label: string;
+  kind: "block" | "space";
+  done: (cell: Vec3) => void;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+const app = document.getElementById("app")!;
+app.innerHTML = `
+<header class="top">
+  <div class="brand">${mark()}<span class="brand-name">Adventure Builder</span></div>
+  <div class="title-wrap"><input id="adv-name" class="title-input" aria-label="Adventure name" maxlength="48"><span id="rarity-chip" class="chip"></span></div>
+  <div class="top-actions">
+    <div class="seg"><button id="btn-undo" type="button" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo">${ICON.undo}</button><button id="btn-redo" type="button" class="icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo">${ICON.redo}</button></div>
+    <button id="btn-new" type="button" class="quiet">${ICON.plus}New</button>
+    <label class="btn quiet" for="file-open">${ICON.open}Open</label><input id="file-open" type="file" accept=".json,application/json" hidden>
+    <button id="btn-export" type="button" class="quiet">${ICON.save}Save</button>
+    <button id="btn-test" type="button" class="primary">${ICON.play}Test it</button>
+  </div>
+</header>
+<aside class="left">
+  <div class="tools" role="toolbar" aria-label="Tools">
+    <button data-tool="build" type="button" title="Build (B)">${ICON.build}<span>Build</span><kbd>B</kbd></button>
+    <button data-tool="mine" type="button" title="Remove (R)">${ICON.mine}<span>Remove</span><kbd>R</kbd></button>
+    <button data-tool="fill" type="button" title="Fill a box (F)">${ICON.fill}<span>Fill</span><kbd>F</kbd></button>
+    <button data-tool="pick" type="button" title="Pick a block (I)">${ICON.pick}<span>Pick</span><kbd>I</kbd></button>
+    <button data-tool="chest" type="button" title="Place the chest (C)">${ICON.chest}<span>Chest</span><kbd>C</kbd></button>
+    <button data-tool="mob" type="button" title="Place mobs (M)">${ICON.mob}<span>Mobs</span><kbd>M</kbd></button>
+  </div>
+  <input id="block-search" class="search" placeholder="Search blocks" aria-label="Search blocks">
+  <div id="cats" class="cats"></div>
+  <div id="palette" class="palette"></div>
+  <div id="selected" class="selected"></div>
+</aside>
+<main class="view" id="view">
+  <div id="banner" class="banner" hidden></div>
+  <div id="hover" class="hover-info"></div>
+  <div id="keys-pop" class="keys-pop" hidden></div>
+</main>
+<aside class="right">
+  <nav class="tabs" id="tabs">
+    <button data-tab="adventure" type="button">Adventure</button>
+    <button data-tab="chest" type="button">Chest</button>
+    <button data-tab="mobs" type="button">Mobs</button>
+    <button data-tab="rules" type="button">Triggers</button>
+    <button data-tab="check" type="button">Send</button>
+  </nav>
+  <div id="panel" class="panel"></div>
+</aside>
+<footer class="bottom">
+  <div class="cut"><label for="cut">Layer</label>
+  <input id="cut" type="range" step="1">
+  <span id="cut-val" class="mono"></span>
+  <div class="seg"><button id="cut-ground" type="button">Ground</button><button id="cut-all" type="button">All</button></div></div>
+  <div class="seg"><button id="fly-toggle" type="button" title="Fly (Esc to stop)">${ICON.fly}Fly</button><button id="keys-btn" type="button">${ICON.keys}Keys</button></div>
+  <span class="hint" id="hint"></span>
+</footer>
+<div id="start" class="start" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+`;
+
+const stage = new Stage($("#view"));
+const controls = new OrbitControls(stage.camera, stage.renderer.domElement);
+controls.mouseButtons = { LEFT: null as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+controls.enableDamping = true;
+controls.dampingFactor = 0.15;
+controls.zoomToCursor = true;
+controls.zoomSpeed = 1.4;
+
+type FlyAction = "forward" | "back" | "left" | "right" | "up" | "down" | "slow";
+const FLY_ACTIONS: { id: FlyAction; label: string }[] = [
+  { id: "forward", label: "Forward" }, { id: "back", label: "Back" }, { id: "left", label: "Left" }, { id: "right", label: "Right" },
+  { id: "up", label: "Up" }, { id: "down", label: "Down" }, { id: "slow", label: "Slower" },
+];
+const DEFAULT_KEYS: Record<FlyAction, string> = { forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", up: "Space", down: "ControlLeft", slow: "ShiftLeft" };
+const settings = (() => {
+  const base = { keys: { ...DEFAULT_KEYS }, speed: 14 };
+  try {
+    const saved = JSON.parse(localStorage.getItem("adventure-builder:fly") ?? "null");
+    if (saved?.keys) Object.assign(base.keys, saved.keys);
+    if (typeof saved?.speed === "number") base.speed = Math.min(40, Math.max(2, saved.speed));
+  } catch { }
+  return base;
+})();
+function saveSettings() { try { localStorage.setItem("adventure-builder:fly", JSON.stringify(settings)); } catch { } }
+const norm = (code: string) => code.replace(/Right$/, "Left");
+const keyName = (code: string) => !code ? "none" : code.replace(/^Key/, "").replace(/^Digit/, "").replace(/Left$/, "").replace(/^Control$/, "Ctrl").replace(/^Arrow/, "Arrow ");
+const bound = (a: FlyAction) => settings.keys[a];
+const actionOf = (code: string) => (Object.keys(settings.keys) as FlyAction[]).find((a) => settings.keys[a] === norm(code));
+
+const fly = { on: false, yaw: 0, pitch: 0, keys: new Set<string>(), look: null as null | { x: number; y: number }, last: performance.now(), sprint: false, lastForward: 0 };
+
+function updateHint() {
+  const k = (a: FlyAction) => keyName(bound(a));
+  $("#hint").textContent = fly.on
+    ? `Flying: ${k("forward")}${k("left")}${k("back")}${k("right")} to move · ${k("up")} up · ${k("down")} down · ${k("slow")} slower · double-tap ${k("forward")} for faster · Right-drag to look · Middle-click copies a block · Esc to stop`
+    : `${k("forward")}${k("left")}${k("back")}${k("right")} to fly · Right-drag to turn · Scroll zooms to the mouse · Middle-click copies a block · Middle-drag to move · Left click uses the tool`;
+  $("#fly-toggle").classList.toggle("on", fly.on);
+}
+
+function enterFly() {
+  if (fly.on || playing) return;
+  fly.on = true;
+  controls.enabled = false;
+  const d = new THREE.Vector3();
+  stage.camera.getWorldDirection(d);
+  fly.yaw = Math.atan2(-d.x, -d.z);
+  fly.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+  fly.last = performance.now();
+  updateHint();
+}
+
+function leaveFly() {
+  if (!fly.on) return;
+  fly.on = false;
+  fly.keys.clear();
+  fly.look = null;
+  const d = new THREE.Vector3();
+  stage.camera.getWorldDirection(d);
+  controls.target.copy(stage.camera.position).addScaledVector(d, 6);
+  controls.enabled = true;
+  controls.update();
+  updateHint();
+}
+
+function flyStep() {
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - fly.last) / 1000);
+  fly.last = now;
+  if (!fly.on) return;
+  const cam = stage.camera;
+  cam.rotation.set(fly.pitch, fly.yaw, 0, "YXZ");
+  const held = (a: FlyAction) => !!bound(a) && fly.keys.has(bound(a));
+  if (!held("forward")) fly.sprint = false;
+  const speed = settings.speed * (held("slow") ? 0.3 : fly.sprint ? 2.2 : 1) * dt;
+  const fwd = new THREE.Vector3(-Math.sin(fly.yaw), 0, -Math.cos(fly.yaw));
+  const right = new THREE.Vector3(Math.cos(fly.yaw), 0, -Math.sin(fly.yaw));
+  const move = new THREE.Vector3();
+  if (held("forward")) move.add(fwd);
+  if (held("back")) move.sub(fwd);
+  if (held("right")) move.add(right);
+  if (held("left")) move.sub(right);
+  if (move.lengthSq()) move.normalize();
+  if (held("up")) move.y += 1;
+  if (held("down")) move.y -= 1;
+  cam.position.addScaledVector(move, speed);
+}
+
+let adv: Adventure;
+let world: World;
+let tool: Tool = "build";
+let tab: Tab = "adventure";
+let block = "minecraft:stone_bricks";
+let category: Category = "Stone";
+let mob = "minecraft:zombie";
+let cutY: number | null = null;
+let pick: Pick | null = null;
+let fillStart: Vec3 | null = null;
+let editing: Rule | null = null;
+let editingIndex = -1;
+let playing: Playtest | null = null;
+const undo: string[] = [];
+const redo: string[] = [];
+const hoverBox = cellBox("#ffffff", 0.95);
+const ghost = cellBox("#5ee07a", 0.9, 0.02);
+const fillBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: "#5ee07a", transparent: true, opacity: 0.18, depthWrite: false }));
+const markers = new THREE.Group();
+const INK = "#ff7a45";
+
+function snapshot(): string {
+  if (adv.chest && !adv.rules.some((r) => r.then.some((a) => "chest" in a))) adv.chest.cover = "";
+  adv.blocks = world.toCells();
+  return JSON.stringify(adv);
+}
+
+function load(a: Adventure, w?: World) {
+  adv = a;
+  world = w ?? World.fromCells(a.plate, a.blocks);
+  undo.length = 0;
+  redo.length = 0;
+  cutY = null;
+  editing = null;
+  pick = null;
+  fillStart = null;
+  setupCut();
+  frameCamera();
+  refresh();
+  renderPanel();
+  renderTitle();
+  save();
+}
+
+function commit() {
+  undo.push(lastState);
+  if (undo.length > 120) undo.shift();
+  redo.length = 0;
+  lastState = snapshot();
+  save();
+  refresh();
+}
+
+let lastState = "";
+let saveTimer = 0;
+function save() {
+  lastState = snapshot();
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    try { localStorage.setItem("adventure-builder:draft", lastState); } catch { }
+  }, 300);
+}
+
+function restore(text: string) {
+  const a = JSON.parse(text) as Adventure;
+  adv = a;
+  world = World.fromCells(a.plate, a.blocks);
+  lastState = text;
+  refresh();
+  renderPanel();
+  renderTitle();
+  try { localStorage.setItem("adventure-builder:draft", text); } catch { }
+}
+
+function doUndo() { if (!undo.length) return; redo.push(lastState); restore(undo.pop()!); toast("Undone"); }
+function doRedo() { if (!redo.length) return; undo.push(lastState); restore(redo.pop()!); toast("Redone"); }
+
+function frameCamera() {
+  leaveFly();
+  const r = Math.max(world.W, world.D);
+  stage.camera.position.set(r * 1.1, r * 0.9 + 4, r * 1.3);
+  controls.target.set(0, -2, 0);
+  controls.update();
+}
+
+function setupCut() {
+  const c = $<HTMLInputElement>("#cut");
+  c.min = String(world.minY);
+  c.max = String(world.maxY);
+  c.value = String(world.maxY);
+  $("#cut-val").textContent = "all";
+}
+
+function refresh() {
+  stage.rebuild(world, cutY, cutY !== null && cutY < 0 ? 0 : 0.35);
+  stage.showMobs(adv.mobs, cutY);
+  const chestHidden = adv.rules.some((r) => r.then.some((a) => "chest" in a));
+  stage.showChest(adv.chest && (cutY === null || adv.chest.pos[1] <= cutY) ? adv.chest.pos : null, adv.meta.rarity, chestHidden);
+  drawMarkers();
+  stage.overlay.clear();
+  stage.overlay.add(hoverBox, ghost, fillBox, markers);
+}
+
+const keySprites = new Map<string, THREE.SpriteMaterial>();
+function keySprite(n: number): THREE.Sprite {
+  const label = String(n);
+  let mat = keySprites.get(label);
+  if (!mat) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.arc(32, 32, 28, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#1a0e08";
+    g.font = "800 38px 'Big Shoulders Display', 'Arial Narrow', sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(label, 32, 35);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    mat = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true });
+    keySprites.set(label, mat);
+  }
+  const s = new THREE.Sprite(mat);
+  s.scale.set(0.62, 0.62, 1);
+  s.renderOrder = 12;
+  return s;
+}
+
+function drawMarkers() {
+  markers.clear();
+  const add = (p: Vec3, color: string, key?: number) => {
+    const b = cellBox(color, 1, 0.03);
+    b.position.set(p[0] + 0.5, p[1] + 0.5, p[2] + 0.5);
+    markers.add(b);
+    if (key) { const s = keySprite(key); s.position.set(p[0] + 0.5, p[1] + 1.25, p[2] + 0.5); markers.add(s); }
+  };
+  const rules = editing ? [editing] : adv.rules;
+  rules.forEach((r, ri) => {
+    const key = editing ? (editingIndex < 0 ? adv.rules.length + 1 : editingIndex + 1) : ri + 1;
+    let first = true;
+    const tag = () => { const k = first ? key : undefined; first = false; return k; };
+    for (const c of r.when.blocks?.cells ?? []) add(c.pos, INK, tag());
+    if (r.when.mobsCleared && r.when.mobsCleared !== true) {
+      const [a, b] = r.when.mobsCleared.within;
+      const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])], hi = [Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, Math.max(a[2], b[2]) + 1];
+      const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])), new THREE.LineBasicMaterial({ color: "#ff6b6b", depthTest: false }));
+      box.position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+      box.renderOrder = 11;
+      markers.add(box);
+    }
+    for (const a of r.then) {
+      if ("setBlocks" in a) for (const c of a.setBlocks.cells) add(c.pos, "#8fd0ff", tag());
+      if ("summon" in a) add(a.summon.pos.map(Math.floor) as Vec3, "#ff8a80", tag());
+    }
+  });
+}
+
+function renderTitle() {
+  $<HTMLInputElement>("#adv-name").value = adv.meta.name;
+  const chip = $("#rarity-chip");
+  chip.textContent = adv.meta.rarity.charAt(0) + adv.meta.rarity.slice(1).toLowerCase();
+  chip.style.setProperty("--c", RARITY_COLOR[adv.meta.rarity]);
+}
+
+function toast(text: string) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout((t as unknown as { _t: number })._t);
+  (t as unknown as { _t: number })._t = window.setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+function setTool(t: Tool) {
+  tool = t;
+  fillStart = null;
+  document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === t));
+  if (t === "mob" && tab !== "mobs") { tab = "mobs"; renderPanel(); }
+  if (t === "chest" && tab !== "chest") { tab = "chest"; renderPanel(); }
+  updateBanner();
+}
+
+function updateBanner() {
+  const b = $("#banner");
+  if (pick) {
+    b.hidden = false;
+    b.innerHTML = `<span>${esc(pick.label)}</span><button type="button" id="pick-cancel">Cancel (Esc)</button>`;
+    $("#pick-cancel").onclick = () => { pick = null; updateBanner(); };
+  } else if (tool === "fill") {
+    b.hidden = false;
+    b.innerHTML = `<span>${fillStart ? "Now click the opposite corner." : "Click the first corner of the box."} Hold Alt to empty the box instead.</span>`;
+  } else b.hidden = true;
+}
+
+function renderPalette() {
+  const q = $<HTMLInputElement>("#block-search").value.trim().toLowerCase();
+  $("#cats").innerHTML = CATEGORIES.map((c) => `<button type="button" data-cat="${c}" class="${c === category && !q ? "on" : ""}">${c}</button>`).join("");
+  const list = q ? [...BLOCKS.keys()].filter((n) => n !== "minecraft:bedrock" && !n.includes("wall_torch") && shortName(n).replace(/_/g, " ").includes(q)) : paletteFor(category);
+  $("#palette").innerHTML = list.map((n) => `<button type="button" class="blk ${n === block ? "on" : ""}" data-block="${n}" title="${esc(prettyName(n))}"><img src="${stage.atlas.swatch(shortName(n), shortName(n) === "grass_block" ? "side" : "side")}" alt=""><span>${esc(prettyName(n))}</span></button>`).join("") || `<p class="muted">No block matches.</p>`;
+  $("#selected").innerHTML = `<img src="${stage.atlas.swatch(shortName(block))}" alt=""><div><b>${esc(prettyName(block))}</b><small>${esc(blockHint(block))}</small></div>`;
+}
+
+function blockHint(n: string): string {
+  const b = BLOCKS.get(n);
+  if (!b) return "";
+  if (b.interact === "toggle") return "Players can switch it on and off. Use it in a trigger.";
+  if (b.interact === "button") return "Players can press it. It stays on for a moment.";
+  if (n.endsWith("_pressure_plate")) return "Turns on while someone stands on it.";
+  if (b.shape === "door") return "Placed two blocks tall. Opens with a click or with redstone.";
+  if (n === "redstone_wire") return "Carries power from levers, buttons and plates.";
+  if (n === "redstone_lamp") return "Lights up when it gets power.";
+  if (b.category === "Liquids") return "Does not flow in the browser test.";
+  return b.category;
+}
+
+function renderPanel() {
+  document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  const p = $("#panel");
+  if (tab === "adventure") p.innerHTML = adventurePanel();
+  if (tab === "chest") p.innerHTML = chestPanel();
+  if (tab === "mobs") p.innerHTML = mobsPanel();
+  if (tab === "rules") p.innerHTML = editing ? ruleEditor() : rulesPanel();
+  if (tab === "check") p.innerHTML = checkPanel();
+  wirePanel();
+}
+
+function adventurePanel(): string {
+  const preset = PRESETS.find((x) => x.id === adv.plate.preset);
+  return `
+  <section><h3>About</h3>
+    <label class="field"><span>Name</span><input id="f-name" maxlength="48" value="${esc(adv.meta.name)}"></label>
+    <label class="field"><span>Made by</span><input id="f-author" maxlength="40" value="${esc(adv.meta.author)}" placeholder="Your player name"></label>
+    <label class="field"><span>Rarity</span><select id="f-rarity">${(["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"] as Rarity[]).map((r) => `<option value="${r}" ${r === adv.meta.rarity ? "selected" : ""}>${r.charAt(0) + r.slice(1).toLowerCase()}</option>`).join("")}</select></label>
+    <label class="field"><span>What should players do?</span><textarea id="f-desc" rows="3" maxlength="300" placeholder="A short hint, like: Beat the skeletons and pull the lever.">${esc(adv.meta.description)}</textarea></label>
+  </section>
+  <section><h3>Plate</h3>
+    <dl class="facts">
+      <dt>Size</dt><dd>${adv.plate.ring[0]}×${adv.plate.ring[1]} plate${preset ? ` (${esc(preset.label)})` : ""}</dd>
+      <dt>Hole in the ground</dt><dd>${adv.plate.opening[0]}×${adv.plate.opening[1]}</dd>
+      <dt>Depth</dt><dd>${adv.plate.depth} layers down to bedrock</dd>
+      <dt>Height</dt><dd>up to ${adv.plate.height} layers above ground</dd>
+    </dl>
+    <p class="muted">Players see the world through the hole. The dark deck around it hides what is under it, so you can build caves there. Above ground you can only build inside the hole.</p>
+  </section>
+  <section><h3>How adventures work</h3>
+    <ol class="steps"><li>Players walk into the crystal on the map and see your plate in AR.</li><li>They mine, fight and solve what you built.</li><li>When they break the adventure chest, they get loot for its rarity.</li></ol>
+    <button type="button" id="go-test" class="primary wide">${ICON.play}Try your adventure</button>
+  </section>`;
+}
+
+function chestPanel(): string {
+  const c = adv.chest;
+  const shown = adv.rules.some((r) => r.then.some((a) => "chest" in a));
+  return `
+  <section><h3>Adventure chest</h3>
+    ${c ? `<p>The chest stands at <b class="mono">${c.pos.join(" ")}</b>.</p>` : `<p>There is no chest yet. Every adventure needs one.</p>`}
+    <button type="button" id="place-chest" class="${tool === "chest" ? "primary" : ""} wide">${c ? "Move the chest" : "Place the chest"}</button>
+    ${c ? `<button type="button" id="remove-chest" class="wide ghost">Remove the chest</button>` : ""}
+    <p class="muted">The chest colour shows the rarity: <span class="dot" style="--c:${RARITY_COLOR[adv.meta.rarity]}"></span>${adv.meta.rarity.toLowerCase()}. Change it under Adventure.</p>
+  </section>
+  ${c ? `<section><h3>When can it be found?</h3>
+    <label class="radio"><input type="radio" name="vis" value="start" ${shown ? "" : "checked"}><span><b>From the start</b><small>Players just dig or search until they find it.</small></span></label>
+    <label class="radio"><input type="radio" name="vis" value="rule" ${shown ? "checked" : ""}><span><b>When a trigger fires</b><small>Until then a block hides its place.</small></span></label>
+    ${shown ? `<label class="field"><span>Block that hides it</span><select id="cover">${["minecraft:stone", "minecraft:dirt", "minecraft:stone_bricks", "minecraft:cobblestone", "minecraft:grass_block", "minecraft:sand", "minecraft:gravel", "minecraft:oak_planks", block].filter((v, i, a) => a.indexOf(v) === i).map((s) => `<option value="${s}" ${c.cover === s ? "selected" : ""}>${esc(prettyName(s))}</option>`).join("")}</select></label>
+    <p class="muted">The trigger is set up under <a href="#" id="to-rules">Triggers</a>.</p>` : ""}
+  </section>` : ""}`;
+}
+
+function mobsPanel(): string {
+  const group = (hostile: boolean) => MOBS.filter((m) => m.hostile === hostile).map((m) => `<button type="button" class="mob ${m.id === mob ? "on" : ""}" data-mob="${m.id}"><span class="sw" style="--c:${m.color}"></span>${esc(prettyName(m.id))}</button>`).join("");
+  const rows = adv.mobs.map((m, i) => {
+    const info = MOBS.find((x) => x.id === m.id);
+    return `<tr><td><span class="sw" style="--c:${info?.color}"></span>${esc(prettyName(m.id))}</td><td class="${info?.hostile ? "hostile" : ""}">${info?.hostile ? "Hostile" : "Friendly"}</td><td class="mono">${m.pos.map((v) => v.toFixed(1)).join(" ")}</td><td><button type="button" class="x" data-del-mob="${i}" aria-label="Remove">${ICON.close}</button></td></tr>`;
+  }).join("");
+  const hostileCount = adv.mobs.filter((m) => MOBS.find((x) => x.id === m.id)?.hostile).length;
+  return `
+  <section><h3>Monsters</h3><div class="mobs">${group(true)}</div></section>
+  <section><h3>Animals and others</h3><div class="mobs">${group(false)}</div></section>
+  <section><h3 class="split"><span>Encounter table</span><span class="count mono">${adv.mobs.length}/64</span></h3>
+    ${rows ? `<table class="enc"><thead><tr><th>Creature</th><th>Kind</th><th>Where</th><th></th></tr></thead><tbody>${rows}</tbody></table><p class="muted">${hostileCount} hostile. Remove mobs here or with the Remove tool.</p>` : `<p class="empty">Pick a creature above, then click the ground to place it.</p>`}</section>`;
+}
+
+function rulesPanel(): string {
+  const cards = adv.rules.map((r, i) => `
+    <article class="rule">
+      <span class="key" aria-label="Trigger ${i + 1}">${i + 1}</span>
+      <div class="rule-body">
+        <header><b>${esc(r.id)}</b><span><button type="button" class="quiet small" data-edit-rule="${i}">Edit</button><button type="button" class="x" data-del-rule="${i}" aria-label="Delete">${ICON.close}</button></span></header>
+        <p><span class="k">When</span> ${esc(describeWhen(r))}</p>
+        <p><span class="k">Then</span> ${esc(r.then.map(describeAction).join(", ") || "nothing")}</p>
+      </div>
+    </article>`).join("");
+  return `
+  <section><h3>Triggers</h3>
+    <p class="muted">A trigger waits until something happens and then does something. Most adventures need just one: show the chest.</p>
+    ${cards || "<p class='muted'>No triggers yet, so the chest is there from the start.</p>"}
+  </section>
+  <section><h3>Quick start</h3>
+    <div class="recipes">
+      <button type="button" data-recipe="mobs"><span>Beat all monsters</span><em>shows the chest</em></button>
+      <button type="button" data-recipe="lever"><span>Pull a lever</span><em>shows the chest</em></button>
+      <button type="button" data-recipe="mine"><span>Mine a block</span><em>shows the chest</em></button>
+      <button type="button" data-recipe="plate"><span>Step on a plate</span><em>spawns monsters</em></button>
+      <button type="button" data-recipe="place"><span>Put the right block in place</span><em>shows the chest</em></button>
+    </div>
+    <button type="button" id="new-rule" class="wide">Make your own trigger</button>
+  </section>`;
+}
+
+function ruleEditor(): string {
+  const r = editing!;
+  const b = r.when.blocks;
+  const cells = (b?.cells ?? []).map((c, i) => `<li><span class="mono">${c.pos.join(" ")}</span> ${esc(describeCell(c).replace(/ at -?\d+ -?\d+ -?\d+/, ""))}<button type="button" class="x" data-del-cell="${i}" aria-label="Remove">${ICON.close}</button></li>`).join("");
+  const mc = r.when.mobsCleared;
+  const acts = r.then.map((a, i) => `<li>${esc(describeAction(a))}<button type="button" class="x" data-del-act="${i}" aria-label="Remove">${ICON.close}</button></li>`).join("");
+  const n = b?.cells.length ?? 0;
+  return `
+  <section><h3 class="keyed"><span class="key">${editingIndex < 0 ? adv.rules.length + 1 : editingIndex + 1}</span>${editingIndex < 0 ? "New trigger" : "Edit trigger"}</h3>
+    <label class="field"><span>Name</span><input id="r-id" value="${esc(r.id)}" maxlength="32"></label>
+  </section>
+  <section><h3>When</h3>
+    ${n ? `<ul class="list">${cells}</ul>` : ""}
+    ${n > 1 ? `<label class="field"><span>How many must hold</span><select id="r-min">${Array.from({ length: n }, (_, i) => n - i).map((v) => `<option value="${v}" ${(b!.min ?? n) === v ? "selected" : ""}>${v === n ? `all ${n}` : v}</option>`).join("")}</select></label>` : ""}
+    ${n ? `<label class="check"><input type="checkbox" id="r-latch" ${b!.latch ? "checked" : ""}><span>Once is enough (a button press counts even after it pops back)</span></label>` : ""}
+    ${mc ? `<p class="cond">${mc === true ? "All hostile mobs are defeated" : "The hostile mobs in the red box are defeated"} <button type="button" class="x" id="del-mc" aria-label="Remove">${ICON.close}</button></p>` : ""}
+    <div class="adds">
+      <button type="button" id="add-cell">+ A block check</button>
+      ${mc ? "" : `<button type="button" id="add-mc">+ All monsters defeated</button><button type="button" id="add-area">+ Monsters in an area defeated</button>`}
+    </div>
+    ${n && mc ? `<p class="muted">Both must hold.</p>` : ""}
+  </section>
+  <section><h3>Then</h3>
+    ${acts ? `<ul class="list">${acts}</ul>` : ""}
+    <div class="adds">
+      ${adv.chest && !r.then.some((a) => "chest" in a) ? `<button type="button" id="act-chest">+ Show the chest</button>` : ""}
+      <button type="button" id="act-set">+ Change a block</button>
+      <button type="button" id="act-air">+ Remove a block</button>
+      <button type="button" id="act-mob">+ Spawn ${esc(prettyName(mob))}</button>
+    </div>
+    <p class="muted">"Change a block" uses the block selected on the left. "Spawn" uses the mob selected under Mobs.</p>
+  </section>
+  <div class="row">
+    <button type="button" id="r-save" class="primary">Save trigger</button>
+    <button type="button" id="r-cancel">Cancel</button>
+  </div>`;
+}
+
+function checkPanel(): string {
+  const issues = validate(adv, world);
+  const errors = issues.filter((i) => i.level === "error");
+  const list = issues.map((i) => `<li class="${i.level}">${esc(i.text)}</li>`).join("");
+  return `
+  <section><h3>Check</h3>
+    ${issues.length ? `<ul class="issues">${list}</ul>` : `<p class="ok">Everything looks right.</p>`}
+  </section>
+  <section><h3>Try it</h3>
+    <p class="muted">Play your adventure in the browser. Levers, buttons, plates, lamps and doors work. Water does not flow, and the final test happens on our server.</p>
+    <button type="button" id="go-test2" class="primary wide">${ICON.play}Test it</button>
+  </section>
+  <section><h3>Send it to us</h3>
+    <p>Save the file and send it to the Earthforge team. We look at it, try it on the test server and put it in the adventure pool.</p>
+    <label class="check"><input type="checkbox" id="consent" ${adv.meta.license ? "checked" : ""}><span>I built this myself and share it under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, so Earthforge and others may use and change it with credit.</span></label>
+    <button type="button" id="export2" class="wide" ${errors.length || !adv.meta.license ? "disabled" : ""}>Save adventure file</button>
+    ${errors.length ? `<p class="muted">Fix the red points first.</p>` : ""}
+    <p class="muted">Upload straight from here is coming. Until then, send the file in our Discord.</p>
+  </section>
+  <details><summary>What the server gets</summary><pre class="code">${esc(JSON.stringify(toDefinition(adv, "&lt;template id&gt;", 0), null, 2))}</pre><p class="muted">Heights are shown from the ground (0). Our tool adds the plate's real height.</p></details>`;
+}
+
+function wirePanel() {
+  const p = $("#panel");
+  const on = (sel: string, ev: string, fn: (e: Event) => void) => p.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, fn));
+  on("#f-name", "change", (e) => { adv.meta.name = (e.target as HTMLInputElement).value.trim(); renderTitle(); commit(); });
+  on("#f-author", "change", (e) => { adv.meta.author = (e.target as HTMLInputElement).value.trim(); commit(); });
+  on("#f-desc", "change", (e) => { adv.meta.description = (e.target as HTMLTextAreaElement).value.trim(); commit(); });
+  on("#f-rarity", "change", (e) => { adv.meta.rarity = (e.target as HTMLSelectElement).value as Rarity; renderTitle(); commit(); });
+  on("#go-test, #go-test2", "click", () => startTest());
+  on("#export2", "click", () => exportFile(true));
+  on("#consent", "change", (e) => { if ((e.target as HTMLInputElement).checked) adv.meta.license = "CC-BY-SA-4.0"; else delete adv.meta.license; commit(); renderPanel(); });
+  on("#place-chest", "click", () => setTool("chest"));
+  on("#remove-chest", "click", () => { adv.chest = null; adv.rules.forEach((r) => (r.then = r.then.filter((a) => !("chest" in a)))); commit(); renderPanel(); });
+  on("input[name=vis]", "change", (e) => {
+    const v = (e.target as HTMLInputElement).value;
+    if (v === "start") adv.rules.forEach((r) => (r.then = r.then.filter((a) => !("chest" in a))));
+    else if (adv.chest) {
+      adv.chest.cover = adv.chest.cover || "minecraft:stone";
+      if (!adv.rules.some((r) => r.then.some((a) => "chest" in a))) { tab = "rules"; renderPanel(); toast("Choose what makes the chest appear"); commit(); return; }
+    }
+    commit();
+    renderPanel();
+  });
+  on("#cover", "change", (e) => { if (adv.chest) adv.chest.cover = (e.target as HTMLSelectElement).value; commit(); });
+  on("#to-rules", "click", (e) => { e.preventDefault(); tab = "rules"; renderPanel(); });
+  on("[data-mob]", "click", (e) => { mob = (e.currentTarget as HTMLElement).dataset.mob!; setTool("mob"); renderPanel(); });
+  on("[data-del-mob]", "click", (e) => { adv.mobs.splice(Number((e.currentTarget as HTMLElement).dataset.delMob), 1); commit(); renderPanel(); });
+  on("[data-edit-rule]", "click", (e) => { editingIndex = Number((e.currentTarget as HTMLElement).dataset.editRule); editing = structuredClone(adv.rules[editingIndex]); renderPanel(); drawMarkers(); });
+  on("[data-del-rule]", "click", (e) => { adv.rules.splice(Number((e.currentTarget as HTMLElement).dataset.delRule), 1); commit(); renderPanel(); });
+  on("#new-rule", "click", () => startRule(newRuleId("trigger")));
+  on("[data-recipe]", "click", (e) => recipe((e.currentTarget as HTMLElement).dataset.recipe!));
+  on("#r-id", "change", (e) => { editing!.id = (e.target as HTMLInputElement).value.trim().replace(/\s+/g, "-") || editing!.id; });
+  on("#r-min", "change", (e) => { editing!.when.blocks!.min = Number((e.target as HTMLSelectElement).value); if (editing!.when.blocks!.min === editing!.when.blocks!.cells.length) delete editing!.when.blocks!.min; });
+  on("#r-latch", "change", (e) => { if ((e.target as HTMLInputElement).checked) editing!.when.blocks!.latch = true; else delete editing!.when.blocks!.latch; });
+  on("[data-del-cell]", "click", (e) => { const b = editing!.when.blocks!; b.cells.splice(Number((e.currentTarget as HTMLElement).dataset.delCell), 1); if (!b.cells.length) delete editing!.when.blocks; else if (b.min && b.min > b.cells.length) delete b.min; renderPanel(); drawMarkers(); });
+  on("#del-mc", "click", () => { delete editing!.when.mobsCleared; renderPanel(); drawMarkers(); });
+  on("[data-del-act]", "click", (e) => { editing!.then.splice(Number((e.currentTarget as HTMLElement).dataset.delAct), 1); renderPanel(); drawMarkers(); });
+  on("#add-cell", "click", () => pickCellCheck());
+  on("#add-mc", "click", () => { editing!.when.mobsCleared = true; renderPanel(); });
+  on("#add-area", "click", () => pickArea());
+  on("#act-chest", "click", () => { editing!.then.push({ chest: {} }); ensureCover(); renderPanel(); });
+  on("#act-set", "click", () => pickAction(block));
+  on("#act-air", "click", () => pickAction(AIR));
+  on("#act-mob", "click", () => pickSpawn());
+  on("#r-save", "click", () => saveRule());
+  on("#r-cancel", "click", () => { editing = null; pick = null; updateBanner(); renderPanel(); drawMarkers(); });
+}
+
+function ensureCover() {
+  if (adv.chest && !adv.chest.cover) adv.chest.cover = "minecraft:stone";
+}
+
+function newRuleId(base: string): string {
+  let id = base, i = 2;
+  while (adv.rules.some((r) => r.id === id)) id = `${base}-${i++}`;
+  return id;
+}
+
+function startRule(id: string, when: Rule["when"] = {}, then: Action[] = []) {
+  editing = { id, when, then };
+  editingIndex = -1;
+  tab = "rules";
+  renderPanel();
+  drawMarkers();
+}
+
+function saveRule() {
+  const r = editing!;
+  if (!r.when.blocks && !r.when.mobsCleared) { toast("Add a condition under When"); return; }
+  if (!r.then.length) { toast("Add something under Then"); return; }
+  if (adv.rules.some((x, i) => x.id === r.id && i !== editingIndex)) { toast("Another trigger has that name"); return; }
+  if (editingIndex < 0) adv.rules.push(r); else adv.rules[editingIndex] = r;
+  if (r.then.some((a) => "chest" in a)) ensureCover();
+  editing = null;
+  commit();
+  renderPanel();
+  toast("Trigger saved");
+}
+
+function setPick(p: Pick | null) {
+  pick = p;
+  updateBanner();
+}
+
+function cellOptions(cell: Vec3): { label: string; test: CellTest }[] {
+  const s = world.get(cell[0], cell[1], cell[2]);
+  const st = parseState(s);
+  const b = info(s);
+  const opts: { label: string; test: CellTest }[] = [];
+  if (s !== AIR && s !== DECK) {
+    if (b?.interact === "toggle" || b?.interact === "button" || st.name.endsWith("_pressure_plate")) {
+      opts.push({ label: `${prettyName(s)} is switched on`, test: { pos: cell, is: formatState(st.name, { powered: "true" }) } });
+      opts.push({ label: `${prettyName(s)} is switched off`, test: { pos: cell, is: formatState(st.name, { powered: "false" }) } });
+    }
+    if (st.name === "minecraft:redstone_lamp") opts.push({ label: "The lamp is lit", test: { pos: cell, is: "minecraft:redstone_lamp[lit=true]" } });
+    if (b?.shape === "door" || b?.shape === "trapdoor" || b?.shape === "gate") opts.push({ label: `${prettyName(s)} is open`, test: { pos: cell, is: formatState(st.name, { open: "true" }) } });
+    opts.push({ label: `${prettyName(s)} is mined away`, test: { pos: cell, is: AIR } });
+    opts.push({ label: `${prettyName(s)} is still there`, test: { pos: cell, is: st.name } });
+  } else {
+    opts.push({ label: `${prettyName(block)} is put here`, test: { pos: cell, is: block } });
+    opts.push({ label: "Something is put here", test: { pos: cell, not: AIR } });
+  }
+  if (s !== AIR && block !== st.name) opts.push({ label: `It is replaced by ${prettyName(block)}`, test: { pos: cell, is: block } });
+  return opts;
+}
+
+function chooseOption(cell: Vec3, done: (t: CellTest) => void) {
+  const opts = cellOptions(cell);
+  const p = $("#panel");
+  const box = document.createElement("div");
+  box.className = "chooser";
+  box.innerHTML = `<h3>Block at <span class="mono">${cell.join(" ")}</span></h3><p class="muted">What has to be true?</p>${opts.map((o, i) => `<button type="button" data-opt="${i}">${esc(o.label)}</button>`).join("")}<button type="button" class="ghost" data-opt="-1">Cancel</button>`;
+  p.prepend(box);
+  box.querySelectorAll<HTMLButtonElement>("[data-opt]").forEach((btn) => btn.addEventListener("click", () => {
+    const i = Number(btn.dataset.opt);
+    box.remove();
+    if (i >= 0) done(opts[i].test);
+  }));
+}
+
+function pickCellCheck(after?: () => void) {
+  setPick({
+    label: "Click the block the trigger should watch. To watch an empty spot, click the block next to it with Shift.",
+    kind: "block",
+    done: (cell) => {
+      setPick(null);
+      chooseOption(cell, (t) => {
+        const b = (editing!.when.blocks ??= { cells: [] });
+        b.cells.push(t);
+        if (t.is && /powered=true/.test(String(t.is)) && /_button/.test(String(t.is))) b.latch = true;
+        renderPanel();
+        drawMarkers();
+        after?.();
+      });
+    },
+  });
+}
+
+function pickArea() {
+  setPick({
+    label: "Click one corner of the area.",
+    kind: "space",
+    done: (a) => setPick({
+      label: "Now click the opposite corner.",
+      kind: "space",
+      done: (b) => { setPick(null); editing!.when.mobsCleared = { within: [a, b] }; renderPanel(); drawMarkers(); },
+    }),
+  });
+}
+
+function pickAction(state: string) {
+  setPick({
+    label: state === AIR ? "Click the block that should disappear." : `Click where ${prettyName(state)} should appear. Shift-click to replace the block you click.`,
+    kind: state === AIR ? "block" : "space",
+    done: (cell) => {
+      setPick(null);
+      editing!.then.push({ setBlocks: { cells: [{ pos: cell, block: state === AIR ? AIR : placementState(state) }] } });
+      renderPanel();
+      drawMarkers();
+    },
+  });
+}
+
+function placementState(name: string): string {
+  return formatState(name, parseState(name).props) === name ? (BLOCKS.get(name) ? formatState(name, BLOCKS.get(name)!.defaults) : name) : name;
+}
+
+function pickSpawn() {
+  setPick({
+    label: `Click where ${prettyName(mob)} should appear.`,
+    kind: "space",
+    done: (cell) => { setPick(null); editing!.then.push({ summon: { entity: mob, pos: [cell[0] + 0.5, cell[1], cell[2] + 0.5] } }); renderPanel(); drawMarkers(); },
+  });
+}
+
+function recipe(kind: string) {
+  if (kind !== "plate" && !adv.chest) { toast("Place the chest first"); tab = "chest"; setTool("chest"); renderPanel(); return; }
+  if (kind === "mobs") {
+    startRule(newRuleId("chest"), { mobsCleared: true }, [{ chest: {} }]);
+    ensureCover();
+    saveRule();
+    if (!adv.mobs.some((m) => MOBS.find((x) => x.id === m.id)?.hostile)) toast("Now place some monsters under Mobs");
+    return;
+  }
+  if (kind === "lever" || kind === "mine" || kind === "place") {
+    startRule(newRuleId("chest"), {}, [{ chest: {} }]);
+    const label = kind === "lever" ? "Click the lever (place one first if you have none)." : kind === "mine" ? "Click the block that has to be mined." : "Click the spot where the right block must go.";
+    setPick({
+      label,
+      kind: kind === "place" ? "space" : "block",
+      done: (cell) => {
+        setPick(null);
+        const s = world.get(cell[0], cell[1], cell[2]);
+        const b = info(s);
+        let test: CellTest;
+        if (kind === "lever") {
+          if (!b?.interact || b.interact === "open") { toast("That is not a lever or a button"); renderPanel(); return; }
+          test = { pos: cell, is: formatState(parseState(s).name, { powered: "true" }) };
+        } else if (kind === "mine") test = { pos: cell, is: AIR };
+        else test = { pos: cell, is: block };
+        editing!.when.blocks = { cells: [test], ...(b?.interact === "button" ? { latch: true } : {}) };
+        renderPanel();
+        drawMarkers();
+        if (kind === "place") toast(`Players must put ${prettyName(block)} there. Pick another block on the left first to change it.`);
+      },
+    });
+    return;
+  }
+  if (kind === "plate") {
+    startRule(newRuleId("ambush"), {}, []);
+    setPick({
+      label: "Click the pressure plate (place one first).",
+      kind: "block",
+      done: (cell) => {
+        const s = world.get(cell[0], cell[1], cell[2]);
+        if (!shortName(s).endsWith("_pressure_plate")) { toast("That is not a pressure plate"); setPick(null); return; }
+        editing!.when.blocks = { cells: [{ pos: cell, is: formatState(parseState(s).name, { powered: "true" }) }], latch: true };
+        renderPanel();
+        drawMarkers();
+        if (!MOBS.find((m) => m.id === mob)?.hostile) mob = "minecraft:zombie";
+        pickSpawn();
+      },
+    });
+  }
+}
+
+function pointerRay(e: PointerEvent | MouseEvent): THREE.Raycaster {
+  const r = stage.renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  const rc = new THREE.Raycaster();
+  rc.setFromCamera(ndc, stage.camera);
+  return rc;
+}
+
+function hitAt(e: PointerEvent | MouseEvent) {
+  const rc = pointerRay(e);
+  const hit = raycast(world, rc.ray.origin, rc.ray.direction, 300, solidForPick(world, cutY));
+  return { hit, ray: rc };
+}
+
+function hitMob(rc: THREE.Raycaster): number {
+  const hits = rc.intersectObjects(stage.mobs.children, true);
+  if (!hits.length) return -1;
+  let o: THREE.Object3D | null = hits[0].object;
+  while (o && !o.userData.mob) o = o.parent;
+  return o ? stage.mobs.children.indexOf(o) : -1;
+}
+
+function lookFacing(): string {
+  const d = new THREE.Vector3();
+  stage.camera.getWorldDirection(d);
+  return facingFromDir(d.x, d.z);
+}
+
+let downAt: { x: number; y: number } | null = null;
+const canvas = stage.renderer.domElement;
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button === 0) downAt = { x: e.clientX, y: e.clientY };
+  if (e.button === 2 && fly.on) { fly.look = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!fly.look) return;
+  fly.yaw -= (e.clientX - fly.look.x) * 0.004;
+  fly.pitch = THREE.MathUtils.clamp(fly.pitch - (e.clientY - fly.look.y) * 0.004, -1.55, 1.55);
+  fly.look = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener("pointerup", (e) => { if (e.button === 2) fly.look = null; });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("wheel", (e) => {
+  if (!fly.on) return;
+  e.preventDefault();
+  const d = new THREE.Vector3();
+  stage.camera.getWorldDirection(d);
+  stage.camera.position.addScaledVector(d, -Math.sign(e.deltaY) * 1.5);
+}, { passive: false });
+canvas.addEventListener("pointerup", (e) => {
+  if (e.button !== 0 || !downAt || playing) return;
+  const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6;
+  downAt = null;
+  if (moved) return;
+  click(e);
+});
+canvas.addEventListener("pointermove", (e) => { if (!playing) hover(e); });
+canvas.addEventListener("pointerleave", () => { hoverBox.visible = false; ghost.visible = false; $("#hover").textContent = ""; });
+
+function hover(e: PointerEvent) {
+  const { hit } = hitAt(e);
+  hoverBox.visible = !!hit;
+  ghost.visible = false;
+  fillBox.visible = false;
+  const info2 = $("#hover");
+  if (!hit) { info2.textContent = ""; return; }
+  const [x, y, z] = hit.cell;
+  hoverBox.position.set(x + 0.5, y + 0.5, z + 0.5);
+  const s = world.get(x, y, z);
+  info2.innerHTML = `<span class="mono">${x} ${y} ${z}</span> ${s === DECK ? "Deck (hidden ground)" : esc(prettyName(s))}`;
+  const target: Vec3 = [x + hit.normal[0], y + hit.normal[1], z + hit.normal[2]];
+  const placing = (tool === "build" || tool === "chest" || tool === "mob" || (pick?.kind === "space")) && !(pick?.kind === "block");
+  if (placing && !e.shiftKey) {
+    ghost.visible = true;
+    ghost.position.set(target[0] + 0.5, target[1] + 0.5, target[2] + 0.5);
+    (ghost.material as THREE.LineBasicMaterial).color.set(world.editable(target[0], target[1], target[2]) ? "#5ee07a" : "#ff5a5a");
+  }
+  if (tool === "fill" && fillStart && !pick) {
+    const end = e.altKey ? hit.cell : target;
+    showFill(fillStart, end);
+  }
+}
+
+function showFill(a: Vec3, b: Vec3) {
+  const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])], hi = [Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, Math.max(a[2], b[2]) + 1];
+  fillBox.visible = true;
+  fillBox.scale.set(hi[0] - lo[0] + 0.02, hi[1] - lo[1] + 0.02, hi[2] - lo[2] + 0.02);
+  fillBox.position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+}
+
+function pickBlock(x: number, y: number, z: number) {
+  const s = world.get(x, y, z);
+  if (s === DECK || !BLOCKS.has(parseState(s).name)) { toast("That block cannot be copied"); return; }
+  block = parseState(s).name.replace("wall_torch", "torch");
+  category = BLOCKS.get(block)?.category ?? category;
+  $<HTMLInputElement>("#block-search").value = "";
+  renderPalette();
+  if (tool !== "build" && tool !== "fill") setTool("build");
+  toast(`Copied ${prettyName(block)}`);
+}
+
+let middleAt: { x: number; y: number } | null = null;
+canvas.addEventListener("pointerdown", (e) => { if (e.button === 1) { middleAt = { x: e.clientX, y: e.clientY }; e.preventDefault(); } });
+canvas.addEventListener("pointerup", (e) => {
+  if (e.button !== 1 || !middleAt || playing) return;
+  const moved = Math.hypot(e.clientX - middleAt.x, e.clientY - middleAt.y) > 6;
+  middleAt = null;
+  if (moved) return;
+  const { hit } = hitAt(e);
+  if (hit) pickBlock(hit.cell[0], hit.cell[1], hit.cell[2]);
+});
+canvas.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+
+function click(e: PointerEvent) {
+  const { hit, ray } = hitAt(e);
+  if (pick) {
+    if (!hit) return;
+    const cell: Vec3 = pick.kind === "space" && !e.shiftKey ? [hit.cell[0] + hit.normal[0], hit.cell[1] + hit.normal[1], hit.cell[2] + hit.normal[2]] : pick.kind === "block" && e.shiftKey ? [hit.cell[0] + hit.normal[0], hit.cell[1] + hit.normal[1], hit.cell[2] + hit.normal[2]] : hit.cell;
+    pick.done(cell);
+    return;
+  }
+  if (tool === "mine") {
+    const mi = hitMob(ray);
+    if (mi >= 0 && (!hit || ray.ray.origin.distanceTo(stage.mobs.children[mi].position) < hit.dist + 1)) {
+      adv.mobs.splice(mi, 1);
+      commit();
+      if (tab === "mobs") renderPanel();
+      return;
+    }
+  }
+  if (!hit) return;
+  const [x, y, z] = hit.cell;
+  const target: Vec3 = [x + hit.normal[0], y + hit.normal[1], z + hit.normal[2]];
+  if (tool === "pick") {
+    pickBlock(x, y, z);
+    return;
+  }
+  if (tool === "build") {
+    const point = ray.ray.at(hit.dist, new THREE.Vector3());
+    const upper = point.y - Math.floor(point.y) > 0.5;
+    const list = placements(block, target, hit.normal, lookFacing(), upper);
+    if (adv.chest && list.some(([c]) => c[0] === adv.chest!.pos[0] && c[1] === adv.chest!.pos[1] && c[2] === adv.chest!.pos[2])) { toast("That is the chest's spot"); return; }
+    if (!list.every(([c]) => world.editable(c[0], c[1], c[2]))) { toast(target[1] >= 0 ? "Above ground you can only build inside the hole" : "You cannot build there"); return; }
+    if (!list.every(([c]) => world.get(c[0], c[1], c[2]) === AIR || info(world.get(c[0], c[1], c[2]))?.shape === "liquid" || info(world.get(c[0], c[1], c[2]))?.shape === "cross")) return;
+    for (const [c, s] of list) world.set(c[0], c[1], c[2], s);
+    commit();
+    return;
+  }
+  if (tool === "mine") {
+    if (!world.editable(x, y, z)) { toast(y === world.minY ? "Bedrock stays" : "That is the deck. It hides the ground around the hole."); return; }
+    const s = world.get(x, y, z);
+    world.set(x, y, z, AIR);
+    if (info(s)?.shape === "door") {
+      const other = s.includes("half=upper") ? y - 1 : y + 1;
+      if (info(world.get(x, other, z))?.shape === "door") world.set(x, other, z, AIR);
+    }
+    commit();
+    return;
+  }
+  if (tool === "fill") {
+    const cell = e.altKey ? hit.cell : target;
+    if (!fillStart) { fillStart = cell; updateBanner(); return; }
+    const a = fillStart, b = cell;
+    fillStart = null;
+    let n = 0;
+    for (let xx = Math.min(a[0], b[0]); xx <= Math.max(a[0], b[0]); xx++)
+      for (let yy = Math.min(a[1], b[1]); yy <= Math.max(a[1], b[1]); yy++)
+        for (let zz = Math.min(a[2], b[2]); zz <= Math.max(a[2], b[2]); zz++) {
+          if (!world.editable(xx, yy, zz)) continue;
+          world.set(xx, yy, zz, e.altKey ? AIR : placements(block, [xx, yy, zz], [0, 1, 0], lookFacing(), false)[0][1]);
+          n++;
+        }
+    fillBox.visible = false;
+    updateBanner();
+    commit();
+    toast(`${e.altKey ? "Emptied" : "Filled"} ${n} blocks`);
+    return;
+  }
+  if (tool === "chest") {
+    if (!world.editable(target[0], target[1], target[2]) || world.get(target[0], target[1], target[2]) !== AIR) { toast("The chest needs an empty spot inside the plate"); return; }
+    adv.chest = { pos: target, cover: adv.chest?.cover ?? "" };
+    commit();
+    setTool("build");
+    renderPanel();
+    toast("Chest placed");
+    return;
+  }
+  if (tool === "mob") {
+    if (!world.editable(target[0], target[1], target[2]) || world.get(target[0], target[1], target[2]) !== AIR) { toast(target[1] >= 0 ? "Above ground, mobs go inside the hole" : "Mobs need an empty spot"); return; }
+    if (adv.mobs.length >= 64) { toast("At most 64 mobs"); return; }
+    adv.mobs.push({ id: mob, pos: [target[0] + 0.5, target[1], target[2] + 0.5], yaw: Math.round(Math.random() * 8) * (Math.PI / 4) });
+    commit();
+    if (tab === "mobs") renderPanel();
+  }
+}
+
+function startTest() {
+  if (playing) return;
+  if (!adv.chest) { toast("Place the chest first"); tab = "chest"; renderPanel(); return; }
+  document.body.classList.add("playing");
+  controls.enabled = false;
+  stage.overlay.clear();
+  playing = new Playtest(stage, adv, world, $("#view"), () => {
+    playing = null;
+    document.body.classList.remove("playing");
+    controls.enabled = true;
+    frameCamera();
+    refresh();
+  });
+  if (import.meta.env.DEV) (window as unknown as { __play: unknown }).__play = playing;
+}
+
+function slug(s: string) { return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "adventure"; }
+
+function exportFile(forSending = false) {
+  if (forSending) {
+    const issues = validate(adv, world).filter((i) => i.level === "error");
+    if (issues.length) { toast(issues[0].text); tab = "check"; renderPanel(); return; }
+    if (!adv.meta.license) { toast("Tick the sharing box under Send first"); tab = "check"; renderPanel(); return; }
+  }
+  const blob = new Blob([snapshot()], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${slug(adv.meta.name)}.adventure.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast("Saved");
+}
+
+function checkFile(a: Adventure) {
+  if (a?.format !== "earthforge-adventure" || a.version !== 1) throw new Error("not an adventure file");
+  const preset = PRESETS.find((p) => p.ring[0] === a.plate?.ring?.[0] && p.ring[1] === a.plate.ring[1] && p.opening[0] === a.plate.opening?.[0] && p.opening[1] === a.plate.opening[1]);
+  if (!preset) throw new Error("unknown plate size");
+  if (!Number.isInteger(a.plate.depth) || a.plate.depth < 4 || a.plate.depth > 24 || !Number.isInteger(a.plate.height) || a.plate.height < 1 || a.plate.height > 24) throw new Error("plate depth or height out of range");
+  for (const s of a.blocks?.palette ?? []) if (s !== AIR && !BLOCKS.has(parseState(s).name)) throw new Error(`unknown block ${s}`);
+  if (!Array.isArray(a.blocks?.cells) || a.blocks.cells.length > 40000) throw new Error("bad block list");
+  if (!Array.isArray(a.mobs) || a.mobs.length > 64 || a.mobs.some((m) => !MOBS.some((x) => x.id === m.id))) throw new Error("unknown or too many mobs");
+  if (!Array.isArray(a.rules) || !Array.isArray(a.start)) throw new Error("bad triggers");
+  a.meta.name = String(a.meta?.name ?? "").slice(0, 48);
+  a.meta.author = String(a.meta?.author ?? "").slice(0, 40);
+}
+
+function showStart(canClose: boolean) {
+  const s = $("#start");
+  s.hidden = false;
+  s.innerHTML = `
+  <div class="start-card">
+    <div class="start-head">${mark(44)}<div><h1>Build an adventure</h1>
+    <p class="lead">Make a crystal adventure for Earthforge. Build it, hide the chest, add monsters and triggers, try it, and send it to us.</p></div></div>
+    <form id="new-form">
+      <label class="field"><span>Name</span><input id="n-name" required maxlength="48" placeholder="The Sunken Crypt"></label>
+      <label class="field"><span>Made by</span><input id="n-author" maxlength="40" placeholder="Your player name"></label>
+      <fieldset><legend>Size</legend><div class="presets">
+        ${PRESETS.map((p, i) => `<label class="preset"><input type="radio" name="preset" value="${p.id}" ${i === 0 ? "checked" : ""}><span>${platePic(p.ring, p.opening)}<b>${esc(p.label)}</b><small>${esc(p.note)}</small></span></label>`).join("")}
+      </div></fieldset>
+      <div class="two">
+        <label class="field"><span>Ground</span><select id="n-ground">${GROUNDS.map((g) => `<option value="${g.id}">${esc(g.label)}</option>`).join("")}</select></label>
+        <label class="field"><span>Depth to bedrock</span><select id="n-depth">${[9, 13, 16, 20].map((d) => `<option value="${d}" ${d === 13 ? "selected" : ""}>${d} layers${d === 13 ? " (like most originals)" : ""}</option>`).join("")}</select></label>
+        <label class="field"><span>Rarity</span><select id="n-rarity">${["COMMON", "UNCOMMON", "RARE", "EPIC"].map((r) => `<option value="${r}">${r.charAt(0) + r.slice(1).toLowerCase()}</option>`).join("")}</select></label>
+      </div>
+      <div class="row"><button type="submit" class="primary">Start building</button><button type="button" id="n-example">Open an example</button>${canClose ? `<button type="button" id="n-close" class="ghost">Back</button>` : ""}</div>
+    </form>
+    <p class="fine">This page ships no Mojang files. Its blocks are drawn by the page itself. Earthforge is not affiliated with Mojang or Microsoft.</p>
+  </div>`;
+  $<HTMLFormElement>("#new-form").onsubmit = (e) => {
+    e.preventDefault();
+    const preset = PRESETS.find((p) => p.id === (document.querySelector<HTMLInputElement>("input[name=preset]:checked")?.value ?? "small"))!;
+    const ground = GROUNDS.find((g) => g.id === $<HTMLSelectElement>("#n-ground").value)!;
+    const { adventure, world: w } = newAdventure($<HTMLInputElement>("#n-name").value.trim(), $<HTMLInputElement>("#n-author").value.trim(), $<HTMLSelectElement>("#n-rarity").value as Rarity, preset, Number($<HTMLSelectElement>("#n-depth").value), ground);
+    s.hidden = true;
+    tab = "adventure";
+    load(adventure, w);
+    toast("Dig a hole, build something, and place the chest");
+  };
+  $("#n-example").onclick = () => { const ex = leverCellar(); s.hidden = true; tab = "rules"; load(ex.adventure, ex.world); toast("Press Test it to play the example"); };
+  if (canClose) $("#n-close").onclick = () => { s.hidden = true; };
+}
+
+function platePic(ring: [number, number], opening: [number, number]): string {
+  const S = 64, u = S / 18, rw = ring[0] * u, ow = opening[0] * u;
+  return `<svg viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" aria-hidden="true"><rect x="${(S - rw) / 2}" y="${(S - rw) / 2}" width="${rw}" height="${rw}" rx="2" class="pic-deck"/><rect x="${(S - ow) / 2}" y="${(S - ow) / 2}" width="${ow}" height="${ow}" class="pic-hole"/></svg>`;
+}
+
+document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach((b) => (b.onclick = () => setTool(b.dataset.tool as Tool)));
+document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab as Tab; renderPanel(); }));
+$("#cats").addEventListener("click", (e) => { const c = (e.target as HTMLElement).closest<HTMLElement>("[data-cat]"); if (c) { category = c.dataset.cat as Category; $<HTMLInputElement>("#block-search").value = ""; renderPalette(); } });
+$("#palette").addEventListener("click", (e) => { const c = (e.target as HTMLElement).closest<HTMLElement>("[data-block]"); if (c) { block = c.dataset.block!; renderPalette(); if (tool !== "fill") setTool("build"); if (editing) renderPanel(); } });
+$("#block-search").addEventListener("input", () => renderPalette());
+$("#adv-name").addEventListener("change", (e) => { adv.meta.name = (e.target as HTMLInputElement).value.trim(); commit(); if (tab === "adventure") renderPanel(); });
+$("#btn-undo").onclick = doUndo;
+$("#btn-redo").onclick = doRedo;
+$("#btn-new").onclick = () => showStart(true);
+$("#btn-export").onclick = () => exportFile(false);
+$("#btn-test").onclick = startTest;
+$<HTMLInputElement>("#file-open").onchange = async (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  try {
+    if (f.size > 4_000_000) throw new Error("the file is too big");
+    const a = JSON.parse(await f.text()) as Adventure;
+    checkFile(a);
+    $("#start").hidden = true;
+    load(a);
+    toast(`Opened ${a.meta.name}`);
+  } catch (err) {
+    toast(`Could not open the file: ${(err as Error).message}`);
+  }
+  (e.target as HTMLInputElement).value = "";
+};
+$<HTMLInputElement>("#cut").addEventListener("input", (e) => {
+  const v = Number((e.target as HTMLInputElement).value);
+  cutY = v >= world.maxY ? null : v;
+  $("#cut-val").textContent = cutY === null ? "all" : String(cutY);
+  refresh();
+});
+$("#cut-ground").onclick = () => { $<HTMLInputElement>("#cut").value = "-1"; cutY = -1; $("#cut-val").textContent = "-1"; refresh(); };
+$("#cut-all").onclick = () => { $<HTMLInputElement>("#cut").value = String(world.maxY); cutY = null; $("#cut-val").textContent = "all"; refresh(); };
+
+document.addEventListener("keydown", (e) => {
+  if (playing) return;
+  const t = e.target as HTMLElement;
+  if (t.matches("input, textarea, select")) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return; }
+  if (rebinding) return;
+  const act = actionOf(e.code);
+  const ctrlIsFly = bound("down") === "ControlLeft" || bound("slow") === "ControlLeft";
+  const modifierHeld = (e.ctrlKey && !ctrlIsFly && act !== "down" && act !== "slow") || e.metaKey;
+  if (act && !modifierHeld && (fly.on || ["forward", "back", "left", "right", "up"].includes(act))) {
+    e.preventDefault();
+    enterFly();
+    if (act === "forward" && !e.repeat) {
+      const now = performance.now();
+      if (now - fly.lastForward < 300) fly.sprint = true;
+      fly.lastForward = now;
+    }
+    fly.keys.add(norm(e.code));
+    return;
+  }
+  if (fly.on && e.ctrlKey && ["s", "d", "a", "f", "e", "q"].includes(e.key.toLowerCase())) e.preventDefault();
+  if (e.key === "Escape") { if (pick) { setPick(null); return; } if (fly.on) { leaveFly(); return; } fillStart = null; fillBox.visible = false; updateBanner(); return; }
+  const map: Record<string, Tool> = { b: "build", r: "mine", f: "fill", i: "pick", c: "chest", m: "mob" };
+  const tl = map[e.key.toLowerCase()];
+  if (tl) setTool(tl);
+  if (e.key === "PageDown" || e.key === "PageUp") {
+    const c = $<HTMLInputElement>("#cut");
+    c.value = String(Number(c.value) + (e.key === "PageUp" ? 1 : -1));
+    c.dispatchEvent(new Event("input"));
+  }
+});
+
+document.addEventListener("keyup", (e) => { fly.keys.delete(norm(e.code)); });
+window.addEventListener("beforeunload", (e) => {
+  if (!fly.on && !fly.keys.size) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+
+let rebinding: FlyAction | null = null;
+function renderKeys() {
+  const pop = $("#keys-pop");
+  pop.innerHTML = `<h3>Fly keys</h3>
+    <div class="keys-grid">${FLY_ACTIONS.map((a) => `<span>${a.label}</span><button type="button" data-bind="${a.id}" class="${rebinding === a.id ? "listening" : ""}">${rebinding === a.id ? "Press a key…" : esc(keyName(bound(a.id)))}</button>`).join("")}</div>
+    <label class="field"><span>Speed: ${settings.speed} blocks a second</span><input type="range" id="fly-speed" min="2" max="40" step="1" value="${settings.speed}"></label>
+    <p class="muted">Double-tap ${esc(keyName(bound("forward")))} to go faster. Ctrl+W closes the tab in most browsers, so while you fly the page asks before the tab closes. Your work is saved all the time.</p>
+    <div class="row"><button type="button" id="keys-reset">Reset</button><button type="button" id="keys-close" class="primary">Done</button></div>`;
+  pop.querySelectorAll<HTMLButtonElement>("[data-bind]").forEach((b) => (b.onclick = () => { rebinding = b.dataset.bind as FlyAction; renderKeys(); }));
+  $<HTMLInputElement>("#fly-speed").oninput = (e) => { settings.speed = Number((e.target as HTMLInputElement).value); saveSettings(); pop.querySelector(".field span")!.textContent = `Speed: ${settings.speed} blocks a second`; };
+  $("#keys-reset").onclick = () => { settings.keys = { ...DEFAULT_KEYS }; settings.speed = 14; rebinding = null; saveSettings(); renderKeys(); updateHint(); };
+  $("#keys-close").onclick = () => { rebinding = null; pop.hidden = true; };
+}
+document.addEventListener("keydown", (e) => {
+  if (!rebinding) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.code !== "Escape") {
+    const code = norm(e.code);
+    const other = (Object.keys(settings.keys) as FlyAction[]).find((a) => a !== rebinding && settings.keys[a] === code);
+    if (other) settings.keys[other] = settings.keys[rebinding];
+    settings.keys[rebinding] = e.code === "Backspace" && rebinding === "slow" ? "" : code;
+    saveSettings();
+    updateHint();
+  }
+  rebinding = null;
+  renderKeys();
+}, true);
+$("#keys-btn").onclick = () => { const pop = $("#keys-pop"); pop.hidden = !pop.hidden; if (!pop.hidden) renderKeys(); };
+window.addEventListener("blur", () => fly.keys.clear());
+$("#fly-toggle").onclick = () => { if (fly.on) leaveFly(); else enterFly(); };
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (playing) return;
+  flyStep();
+  if (!fly.on) controls.update();
+  stage.render();
+}
+
+renderPalette();
+setTool("build");
+updateHint();
+const draft = (() => { try { return localStorage.getItem("adventure-builder:draft"); } catch { return null; } })();
+if (draft) {
+  try {
+    const a = JSON.parse(draft) as Adventure;
+    load(a);
+  } catch {
+    const ex = leverCellar();
+    load(ex.adventure, ex.world);
+    showStart(false);
+  }
+} else {
+  const ex = leverCellar();
+  load(ex.adventure, ex.world);
+  showStart(false);
+}
+loop();
+
+if (import.meta.env.DEV) Object.assign(window, { __dbg: () => ({ adv, world, stage, cutY }) });
