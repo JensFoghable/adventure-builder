@@ -87,6 +87,8 @@ def load(path):
         raise Fail(f"plate {W}x{D} with a {hx}x{hz} hole is not a size this tool builds")
     if not (4 <= plate["depth"] <= 20 and 1 <= plate["height"] <= 20):
         raise Fail("depth or height out of range")
+    if not str(adv["meta"].get("author", "")).strip():
+        raise Fail("the adventure has no author; the builder's player name goes under Made by")
     if not adv.get("chest"):
         raise Fail("the adventure has no chest")
     return adv
@@ -385,12 +387,13 @@ def main(argv=None):
         W, D = adv["plate"]["ring"]
         write("footprints-entry.json", {"footprints": {template_id: {"x": hx, "z": hz, "offset": {"x": 0, "z": 0}, "world": template_id, "name": name, "ring": {"x": W, "z": D}}}})
         write("chest-blocks-entry.json", {defn["chest"]["carrier"]: rarity})
+        write("credits.json", {"template": template_id, "name": name, "author": adv["meta"]["author"].strip(), "license": adv["meta"].get("license") or None})
         write("hostile-entry.json", {"hostile": [template_id] if hostile else []})
         sha = hashlib.sha1(open(zip_out, "rb").read()).hexdigest()
         report = [
             f"# {name}", "",
             f"- Template id: `{template_id}` (version {a.version})",
-            f"- Author: {adv['meta'].get('author') or 'unknown'}, licence: {adv['meta'].get('license') or 'not given'}",
+            f"- Author: {adv['meta']['author'].strip()}, licence: {adv['meta'].get('license') or 'not given'} (credits.json)",
             f"- Rarity: {rarity}, pool `{pool}`, weight {a.weight}",
             f"- Plate: {W}x{D}, hole {hx}x{hz}, {adv['plate']['depth']} layers deep; metadata {json.dumps(meta)}",
             f"- Zip: `{template_id}.zip`, sha1 {sha}",

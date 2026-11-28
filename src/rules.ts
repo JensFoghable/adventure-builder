@@ -57,6 +57,7 @@ export interface Issue {
 export function validate(adv: Adventure, world: World): Issue[] {
   const out: Issue[] = [];
   if (!adv.meta.name.trim()) out.push({ level: "error", text: "Give the adventure a name." });
+  if (!adv.meta.author.trim()) out.push({ level: "error", text: "Write your player name under Made by, so you get the credit for this adventure." });
   if (adv.meta.name.length > 48) out.push({ level: "error", text: "The name can be at most 48 characters." });
   if (!adv.chest) out.push({ level: "error", text: "Place the adventure chest." });
   if (adv.chest) {
