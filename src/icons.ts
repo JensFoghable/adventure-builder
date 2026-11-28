@@ -15,6 +15,7 @@ export const ICON = {
   save: svg('<path d="M10 3.5v9M6.5 9 10 12.5 13.5 9"/><path d="M4 14.5v1A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-1"/>', 16),
   plus: svg('<path d="M10 4.5v11M4.5 10h11"/>', 16),
   fly: svg('<path d="M3 11.5 17 5l-4.5 12-2.2-4.8Z"/><path d="m10.3 12.2 6.7-7.2"/>', 16),
+  full: svg('<path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/>', 16),
   keys: svg('<rect x="2.5" y="5" width="15" height="10" rx="1.5"/><path d="M5.5 8h1M9.5 8h1M13.5 8h1M6 12h8"/>', 16),
 };
 

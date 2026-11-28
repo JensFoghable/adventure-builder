@@ -70,7 +70,7 @@ app.innerHTML = `
   <input id="cut" type="range" step="1">
   <span id="cut-val" class="mono"></span>
   <div class="seg"><button id="cut-ground" type="button">Ground</button><button id="cut-all" type="button">All</button></div></div>
-  <div class="seg"><button id="fly-toggle" type="button" title="Fly (Esc to stop)">${ICON.fly}Fly</button><button id="keys-btn" type="button">${ICON.keys}Keys</button></div>
+  <div class="seg"><button id="fly-toggle" type="button" title="Fly (Esc to stop)">${ICON.fly}Fly</button><button id="keys-btn" type="button">${ICON.keys}Keys</button><button id="full-btn" type="button" title="Full screen locks the keyboard, so Ctrl+W cannot close the tab">${ICON.full}Full screen</button></div>
   <span class="hint" id="hint"></span>
 </footer>
 <div id="start" class="start" hidden></div>
@@ -1190,7 +1190,7 @@ function renderKeys() {
   pop.innerHTML = `<h3>Fly keys</h3>
     <div class="keys-grid">${FLY_ACTIONS.map((a) => `<span>${a.label}</span><button type="button" data-bind="${a.id}" class="${rebinding === a.id ? "listening" : ""}">${rebinding === a.id ? "Press a key…" : esc(keyName(bound(a.id)))}</button>`).join("")}</div>
     <label class="field"><span>Speed: ${settings.speed} blocks a second</span><input type="range" id="fly-speed" min="2" max="40" step="1" value="${settings.speed}"></label>
-    <p class="muted">Double-tap ${esc(keyName(bound("forward")))} to go faster. Ctrl+W closes the tab in most browsers, so while you fly the page asks before the tab closes. Your work is saved all the time.</p>
+    <p class="muted">Double-tap ${esc(keyName(bound("forward")))} to go faster. Ctrl+W closes the tab in most browsers. Press Full screen at the bottom: then the page locks the keyboard and Ctrl is safe (Chrome and Edge). Your work is saved all the time.</p>
     <div class="row"><button type="button" id="keys-reset">Reset</button><button type="button" id="keys-close" class="primary">Done</button></div>`;
   pop.querySelectorAll<HTMLButtonElement>("[data-bind]").forEach((b) => (b.onclick = () => { rebinding = b.dataset.bind as FlyAction; renderKeys(); }));
   $<HTMLInputElement>("#fly-speed").oninput = (e) => { settings.speed = Number((e.target as HTMLInputElement).value); saveSettings(); pop.querySelector(".field span")!.textContent = `Speed: ${settings.speed} blocks a second`; };
@@ -1212,6 +1212,31 @@ document.addEventListener("keydown", (e) => {
   rebinding = null;
   renderKeys();
 }, true);
+type KeyboardLock = { lock?: (codes?: string[]) => Promise<void>; unlock?: () => void };
+const kbd = (navigator as unknown as { keyboard?: KeyboardLock }).keyboard;
+let ctrlTipShown = false;
+function updateFull() {
+  const on = !!document.fullscreenElement;
+  $("#full-btn").classList.toggle("on", on);
+  $("#full-btn").lastChild!.textContent = on ? "Exit full screen" : "Full screen";
+}
+$("#full-btn").onclick = async () => {
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await document.documentElement.requestFullscreen();
+    await kbd?.lock?.();
+    toast(kbd?.lock ? "Full screen: Ctrl+W can no longer close the tab. Hold Esc to leave." : "Full screen. This browser cannot lock Ctrl+W, so pick another Down key under Keys.");
+  } catch {
+    toast("Full screen was blocked by the browser");
+  }
+};
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) kbd?.unlock?.(); updateFull(); });
+document.addEventListener("keydown", (e) => {
+  if (ctrlTipShown || document.fullscreenElement || !e.ctrlKey || !fly.on) return;
+  if (bound("down") !== "ControlLeft" && bound("slow") !== "ControlLeft") return;
+  ctrlTipShown = true;
+  toast("Ctrl+W can close the tab. Press Full screen at the bottom to fly safely with Ctrl.");
+});
 $("#keys-btn").onclick = () => { const pop = $("#keys-pop"); pop.hidden = !pop.hidden; if (!pop.hidden) renderKeys(); };
 window.addEventListener("blur", () => fly.keys.clear());
 $("#fly-toggle").onclick = () => { if (fly.on) leaveFly(); else enterFly(); };
