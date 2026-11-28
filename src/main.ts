@@ -3,10 +3,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { BLOCKS, CATEGORIES, Category, MOBS, RARITY_COLOR, Rarity, info, paletteFor } from "./blocks";
 import { leverCellar } from "./examples";
-import { ICON, mark } from "./icons";
+import { ICON, GLYPH, chestArt, mark, mobFace } from "./icons";
 import { facingFromDir, placements } from "./place";
 import { Playtest } from "./play";
-import { describeAction, describeCell, describeWhen, toDefinition, validate } from "./rules";
+import { toDefinition, validate } from "./rules";
 import { Stage, cellBox, raycast, solidForPick } from "./stage";
 import { formatState, parseState, prettyName, shortName } from "./state";
 import { Action, Adventure, AIR, CellTest, DECK, GROUNDS, PRESETS, Rule, Vec3, World, newAdventure } from "./world";
@@ -364,7 +364,7 @@ function renderPalette() {
   const q = $<HTMLInputElement>("#block-search").value.trim().toLowerCase();
   $("#cats").innerHTML = CATEGORIES.map((c) => `<button type="button" data-cat="${c}" class="${c === category && !q ? "on" : ""}">${c}</button>`).join("");
   const list = q ? [...BLOCKS.keys()].filter((n) => n !== "minecraft:bedrock" && !n.includes("wall_torch") && shortName(n).replace(/_/g, " ").includes(q)) : paletteFor(category);
-  $("#palette").innerHTML = list.map((n) => `<button type="button" class="blk ${n === block ? "on" : ""}" data-block="${n}" title="${esc(prettyName(n))}"><img src="${stage.atlas.swatch(shortName(n), shortName(n) === "grass_block" ? "side" : "side")}" alt=""><span>${esc(prettyName(n))}</span></button>`).join("") || `<p class="muted">No block matches.</p>`;
+  $("#palette").innerHTML = list.map((n) => `<button type="button" class="blk ${n === block ? "on" : ""}" data-block="${n}" title="${esc(prettyName(n))}" aria-label="${esc(prettyName(n))}"><img src="${stage.atlas.swatch(shortName(n))}" alt=""></button>`).join("") || `<p class="muted pal-empty">No block matches.</p>`;
   $("#selected").innerHTML = `<img src="${stage.atlas.swatch(shortName(block))}" alt=""><div><b>${esc(prettyName(block))}</b><small>${esc(blockHint(block))}</small></div>`;
 }
 
@@ -398,17 +398,11 @@ function adventurePanel(): string {
   <section><h3>About</h3>
     <label class="field"><span>Name</span><input id="f-name" maxlength="48" value="${esc(adv.meta.name)}"></label>
     <label class="field"><span>Made by</span><input id="f-author" maxlength="40" value="${esc(adv.meta.author)}" placeholder="Your player name"></label>
-    <label class="field"><span>Rarity</span><select id="f-rarity">${(["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"] as Rarity[]).map((r) => `<option value="${r}" ${r === adv.meta.rarity ? "selected" : ""}>${r.charAt(0) + r.slice(1).toLowerCase()}</option>`).join("")}</select></label>
+    <div class="field"><span>Rarity</span><div class="rarity-pick">${(["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"] as Rarity[]).map((r) => `<label style="--c:${RARITY_COLOR[r]}"><input type="radio" name="f-rarity" value="${r}" ${r === adv.meta.rarity ? "checked" : ""}><span>${r.charAt(0) + r.slice(1).toLowerCase()}</span></label>`).join("")}</div></div>
     <label class="field"><span>What should players do?</span><textarea id="f-desc" rows="3" maxlength="300" placeholder="A short hint, like: Beat the skeletons and pull the lever.">${esc(adv.meta.description)}</textarea></label>
   </section>
-  <section><h3>Plate</h3>
-    <dl class="facts">
-      <dt>Size</dt><dd>${adv.plate.ring[0]}×${adv.plate.ring[1]} plate${preset ? ` (${esc(preset.label)})` : ""}</dd>
-      <dt>Hole in the ground</dt><dd>${adv.plate.opening[0]}×${adv.plate.opening[1]}</dd>
-      <dt>Depth</dt><dd>${adv.plate.depth} layers down to bedrock</dd>
-      <dt>Height</dt><dd>up to ${adv.plate.height} layers above ground</dd>
-    </dl>
-    <p class="muted">Players see the world through the hole. The dark deck around it hides what is under it, so you can build caves there. Above ground you can only build inside the hole.</p>
+  <section><h3 class="split"><span>Plate</span><span class="count">${preset ? esc(preset.label) : "Custom"}</span></h3>
+    <div class="plate-art">${plateDiagram()}</div>
   </section>
   <section><h3>How adventures work</h3>
     <ol class="steps"><li>Players walk into the crystal on the map and see your plate in AR.</li><li>They mine, fight and solve what you built.</li><li>When they break the adventure chest, they get loot for its rarity.</li></ol>
@@ -416,36 +410,64 @@ function adventurePanel(): string {
   </section>`;
 }
 
+function plateDiagram(): string {
+  const [W] = adv.plate.ring, [H] = adv.plate.opening, depth = adv.plate.depth, height = adv.plate.height;
+  const u = 104 / 18, rw = W * u, hw = H * u, bw = (H + 2) * u, c = 60;
+  const top = `<svg viewBox="0 0 120 120" class="pd-top" aria-label="Plate seen from above">
+    <rect x="${c - rw / 2}" y="${c - rw / 2}" width="${rw}" height="${rw}" rx="3" class="pd-deck"/>
+    <rect x="${c - bw / 2}" y="${c - bw / 2}" width="${bw}" height="${bw}" class="pd-blend"/>
+    <rect x="${c - hw / 2}" y="${c - hw / 2}" width="${hw}" height="${hw}" class="pd-hole"/>
+    <text x="${c}" y="${c - rw / 2 - 5}" class="pd-label" text-anchor="middle">${W}×${W}</text>
+    <text x="${c}" y="${c + 3}" class="pd-label pd-on-ink" text-anchor="middle">${H}×${H}</text>
+  </svg>`;
+  const total = depth + height, scale = 96 / total, gy = 12 + height * scale;
+  const side = `<svg viewBox="0 0 120 120" class="pd-side" aria-label="Plate seen from the side">
+    <rect x="22" y="12" width="76" height="${height * scale}" class="pd-air"/>
+    <rect x="22" y="${gy}" width="76" height="${(depth - 1) * scale}" class="pd-ground"/>
+    <rect x="22" y="${gy + (depth - 1) * scale}" width="76" height="${scale}" class="pd-bedrock"/>
+    <rect x="${60 - hw / 2 * 0.73}" y="${gy - 1}" width="${hw * 0.73}" height="3" class="pd-hole"/>
+    <line x1="14" x2="106" y1="${gy}" y2="${gy}" class="pd-line"/>
+    <text x="104" y="${12 + height * scale / 2 + 3}" class="pd-label" text-anchor="end">+${height}</text>
+    <text x="104" y="${gy + depth * scale / 2 + 3}" class="pd-label" text-anchor="end">−${depth}</text>
+  </svg>`;
+  return `${top}${side}<p class="pd-cap"><span>From above: the ink square is the hole players dig through.</span><span>From the side: ${height} layers up, ${depth} down to bedrock.</span></p>`;
+}
+
 function chestPanel(): string {
   const c = adv.chest;
   const shown = adv.rules.some((r) => r.then.some((a) => "chest" in a));
+  const rname = adv.meta.rarity.charAt(0) + adv.meta.rarity.slice(1).toLowerCase();
   return `
-  <section><h3>Adventure chest</h3>
-    ${c ? `<p>The chest stands at <b class="mono">${c.pos.join(" ")}</b>.</p>` : `<p>There is no chest yet. Every adventure needs one.</p>`}
-    <button type="button" id="place-chest" class="${tool === "chest" ? "primary" : ""} wide">${c ? "Move the chest" : "Place the chest"}</button>
-    ${c ? `<button type="button" id="remove-chest" class="wide ghost">Remove the chest</button>` : ""}
-    <p class="muted">The chest colour shows the rarity: <span class="dot" style="--c:${RARITY_COLOR[adv.meta.rarity]}"></span>${adv.meta.rarity.toLowerCase()}. Change it under Adventure.</p>
+  <section class="chest-hero ${c ? "" : "none"}" style="--c:${RARITY_COLOR[adv.meta.rarity]}">
+    <div class="chest-art">${chestArt(RARITY_COLOR[adv.meta.rarity])}</div>
+    <div class="chest-meta">
+      <b>${rname} chest</b>
+      <span>${c ? `At <span class="mono">${c.pos.join(" ")}</span>` : "Not placed yet"}</span>
+      <div class="row"><button type="button" id="place-chest" class="${tool === "chest" || !c ? "primary" : ""}">${c ? "Move" : "Place the chest"}</button>${c ? `<button type="button" id="remove-chest" class="quiet">Remove</button>` : ""}</div>
+    </div>
   </section>
   ${c ? `<section><h3>When can it be found?</h3>
-    <label class="radio"><input type="radio" name="vis" value="start" ${shown ? "" : "checked"}><span><b>From the start</b><small>Players just dig or search until they find it.</small></span></label>
-    <label class="radio"><input type="radio" name="vis" value="rule" ${shown ? "checked" : ""}><span><b>When a trigger fires</b><small>Until then a block hides its place.</small></span></label>
+    <div class="choice2">
+      <label class="radio card"><input type="radio" name="vis" value="start" ${shown ? "" : "checked"}><span>${GLYPH.eye}<b>From the start</b><small>Players dig or search until they find it.</small></span></label>
+      <label class="radio card"><input type="radio" name="vis" value="rule" ${shown ? "checked" : ""}><span>${GLYPH.lock}<b>After a trigger</b><small>A block hides its place until then.</small></span></label>
+    </div>
     ${shown ? `<label class="field"><span>Block that hides it</span><select id="cover">${["minecraft:stone", "minecraft:dirt", "minecraft:stone_bricks", "minecraft:cobblestone", "minecraft:grass_block", "minecraft:sand", "minecraft:gravel", "minecraft:oak_planks", block].filter((v, i, a) => a.indexOf(v) === i).map((s) => `<option value="${s}" ${c.cover === s ? "selected" : ""}>${esc(prettyName(s))}</option>`).join("")}</select></label>
-    <p class="muted">The trigger is set up under <a href="#" id="to-rules">Triggers</a>.</p>` : ""}
-  </section>` : ""}`;
+    <p class="muted">Set up what reveals it under <a href="#" id="to-rules">Triggers</a>.</p>` : ""}
+  </section>` : `<p class="empty">Every adventure needs one chest. Place it where players should end up.</p>`}`;
 }
 
 function mobsPanel(): string {
-  const group = (hostile: boolean) => MOBS.filter((m) => m.hostile === hostile).map((m) => `<button type="button" class="mob ${m.id === mob ? "on" : ""}" data-mob="${m.id}"><span class="sw" style="--c:${m.color}"></span>${esc(prettyName(m.id))}</button>`).join("");
-  const rows = adv.mobs.map((m, i) => {
-    const info = MOBS.find((x) => x.id === m.id);
-    return `<tr><td><span class="sw" style="--c:${info?.color}"></span>${esc(prettyName(m.id))}</td><td class="${info?.hostile ? "hostile" : ""}">${info?.hostile ? "Hostile" : "Friendly"}</td><td class="mono">${m.pos.map((v) => v.toFixed(1)).join(" ")}</td><td><button type="button" class="x" data-del-mob="${i}" aria-label="Remove">${ICON.close}</button></td></tr>`;
+  const tile = (m: (typeof MOBS)[number]) => `<button type="button" class="mobt ${m.id === mob ? "on" : ""}" data-mob="${m.id}" title="${esc(prettyName(m.id))}">${mobFace(m.id, m.color, m.hostile, 34)}<span>${esc(prettyName(m.id))}</span></button>`;
+  const chips = adv.mobs.map((m, i) => {
+    const info = MOBS.find((x) => x.id === m.id)!;
+    return `<span class="mchip ${info.hostile ? "hostile" : ""}" title="${esc(prettyName(m.id))} at ${m.pos.map((v) => v.toFixed(1)).join(" ")}">${mobFace(m.id, info.color, info.hostile, 18)}<span>${esc(prettyName(m.id))}</span><button type="button" class="x" data-del-mob="${i}" aria-label="Remove ${esc(prettyName(m.id))}">${ICON.close}</button></span>`;
   }).join("");
   const hostileCount = adv.mobs.filter((m) => MOBS.find((x) => x.id === m.id)?.hostile).length;
   return `
-  <section><h3>Monsters</h3><div class="mobs">${group(true)}</div></section>
-  <section><h3>Animals and others</h3><div class="mobs">${group(false)}</div></section>
-  <section><h3 class="split"><span>Encounter table</span><span class="count mono">${adv.mobs.length}/64</span></h3>
-    ${rows ? `<table class="enc"><thead><tr><th>Creature</th><th>Kind</th><th>Where</th><th></th></tr></thead><tbody>${rows}</tbody></table><p class="muted">${hostileCount} hostile. Remove mobs here or with the Remove tool.</p>` : `<p class="empty">Pick a creature above, then click the ground to place it.</p>`}</section>`;
+  <section><h3>Monsters</h3><div class="mobgrid">${MOBS.filter((m) => m.hostile).map(tile).join("")}</div></section>
+  <section><h3>Animals and others</h3><div class="mobgrid">${MOBS.filter((m) => !m.hostile).map(tile).join("")}</div></section>
+  <section><h3 class="split"><span>On the plate</span><span class="count">${hostileCount} hostile · ${adv.mobs.length}/64</span></h3>
+    ${chips ? `<div class="mchips">${chips}</div>` : `<p class="empty">Pick a creature above, then click the ground to place it.</p>`}</section>`;
 }
 
 function rulesPanel(): string {
@@ -454,33 +476,76 @@ function rulesPanel(): string {
       <span class="key" aria-label="Trigger ${i + 1}">${i + 1}</span>
       <div class="rule-body">
         <header><b>${esc(r.id)}</b><span><button type="button" class="quiet small" data-edit-rule="${i}">Edit</button><button type="button" class="x" data-del-rule="${i}" aria-label="Delete">${ICON.close}</button></span></header>
-        <p><span class="k">When</span> ${esc(describeWhen(r))}</p>
-        <p><span class="k">Then</span> ${esc(r.then.map(describeAction).join(", ") || "nothing")}</p>
+        <div class="flow"><div class="chips"><span class="k">When</span>${whenChips(r)}</div><div class="chips"><span class="k">Then</span>${thenChips(r)}</div></div>
       </div>
     </article>`).join("");
+  const recipe = (id: string, a: string, b: string, title: string, sub: string) => `<button type="button" class="recipe" data-recipe="${id}"><span class="pair">${a}${GLYPH.arrow}${b}</span><b>${title}</b><em>${sub}</em></button>`;
   return `
   <section><h3>Triggers</h3>
-    <p class="muted">A trigger waits until something happens and then does something. Most adventures need just one: show the chest.</p>
-    ${cards || "<p class='muted'>No triggers yet, so the chest is there from the start.</p>"}
+    ${cards || `<p class="empty">No triggers yet, so the chest is there from the start. Pick a quick start below.</p>`}
   </section>
   <section><h3>Quick start</h3>
     <div class="recipes">
-      <button type="button" data-recipe="mobs"><span>Beat all monsters</span><em>shows the chest</em></button>
-      <button type="button" data-recipe="lever"><span>Pull a lever</span><em>shows the chest</em></button>
-      <button type="button" data-recipe="mine"><span>Mine a block</span><em>shows the chest</em></button>
-      <button type="button" data-recipe="plate"><span>Step on a plate</span><em>spawns monsters</em></button>
-      <button type="button" data-recipe="place"><span>Put the right block in place</span><em>shows the chest</em></button>
+      ${recipe("mobs", GLYPH.skull, GLYPH.chest, "Beat all monsters", "shows the chest")}
+      ${recipe("lever", GLYPH.lever, GLYPH.chest, "Pull a lever", "shows the chest")}
+      ${recipe("mine", GLYPH.pickaxe, GLYPH.chest, "Mine a block", "shows the chest")}
+      ${recipe("place", GLYPH.place, GLYPH.chest, "Put a block in place", "shows the chest")}
+      ${recipe("plate", GLYPH.plate, GLYPH.skull, "Step on a plate", "spawns monsters")}
     </div>
-    <button type="button" id="new-rule" class="wide">Make your own trigger</button>
+    <button type="button" id="new-rule" class="wide">${ICON.plus}Make your own trigger</button>
   </section>`;
+}
+
+function chip(icon: string, text: string, kind = ""): string {
+  return `<span class="tchip ${kind}">${icon}<span>${esc(text)}</span></span>`;
+}
+
+function swatchIcon(state: string): string {
+  return `<img class="tsw" src="${stage.atlas.swatch(shortName(state))}" alt="">`;
+}
+
+function whenChips(r: Rule): string {
+  const out: string[] = [];
+  const b = r.when.blocks;
+  if (b) {
+    if (b.min !== undefined && b.min < b.cells.length) out.push(chip("", `any ${b.min} of ${b.cells.length}`, "quiet"));
+    for (const c of b.cells.slice(0, 3)) {
+      const want = String(Array.isArray(c.is ?? c.not) ? (c.is ?? c.not)![0] : c.is ?? c.not);
+      const here = world.get(c.pos[0], c.pos[1], c.pos[2]);
+      if (c.is === AIR) out.push(chip(GLYPH.pickaxe, `Mine ${here === AIR ? "block" : prettyName(here).toLowerCase()}`));
+      else if (c.not === AIR) out.push(chip(GLYPH.place, "Put a block"));
+      else if (want.includes("powered=true")) {
+        const n = shortName(want);
+        out.push(n.endsWith("_pressure_plate") ? chip(GLYPH.plate, "Step on plate") : chip(GLYPH.lever, n.endsWith("_button") ? "Press button" : "Pull lever"));
+      } else if (want.includes("lit=true")) out.push(chip(GLYPH.eye, "Lamp lights up"));
+      else if (want.includes("open=true")) out.push(chip(GLYPH.eye, "Open door"));
+      else out.push(chip(swatchIcon(want), `${c.not ? "Not " : ""}${prettyName(want)}`));
+    }
+    if (b.cells.length > 3) out.push(chip("", `+${b.cells.length - 3} more`, "quiet"));
+  }
+  if (r.when.mobsCleared === true) out.push(chip(GLYPH.skull, "Defeat all monsters"));
+  else if (r.when.mobsCleared) out.push(chip(GLYPH.area, "Defeat monsters in area"));
+  return out.join("") || chip("", "Nothing yet", "quiet");
+}
+
+function thenChips(r: Rule): string {
+  return r.then.map((a) => {
+    if ("chest" in a) return chip(GLYPH.chest, "Chest appears", "ink");
+    if ("setBlocks" in a) {
+      const blk = a.setBlocks.cells[0]?.block ?? AIR;
+      return blk === AIR ? chip(GLYPH.remove, "Remove block") : chip(swatchIcon(blk), `Place ${prettyName(blk).toLowerCase()}`);
+    }
+    const info = MOBS.find((m) => m.id === a.summon.entity);
+    return chip(info ? mobFace(info.id, info.color, info.hostile, 16) : "", `Spawn ${prettyName(a.summon.entity).toLowerCase()}`);
+  }).join("") || chip("", "Nothing yet", "quiet");
 }
 
 function ruleEditor(): string {
   const r = editing!;
   const b = r.when.blocks;
-  const cells = (b?.cells ?? []).map((c, i) => `<li><span class="mono">${c.pos.join(" ")}</span> ${esc(describeCell(c).replace(/ at -?\d+ -?\d+ -?\d+/, ""))}<button type="button" class="x" data-del-cell="${i}" aria-label="Remove">${ICON.close}</button></li>`).join("");
+  const cells = (b?.cells ?? []).map((c, i) => `<li>${whenChips({ id: "", when: { blocks: { cells: [c] } }, then: [] })}<span class="mono muted">${c.pos.join(" ")}</span><button type="button" class="x" data-del-cell="${i}" aria-label="Remove">${ICON.close}</button></li>`).join("");
   const mc = r.when.mobsCleared;
-  const acts = r.then.map((a, i) => `<li>${esc(describeAction(a))}<button type="button" class="x" data-del-act="${i}" aria-label="Remove">${ICON.close}</button></li>`).join("");
+  const acts = r.then.map((a, i) => `<li>${thenChips({ id: "", when: {}, then: [a] })}<button type="button" class="x" data-del-act="${i}" aria-label="Remove">${ICON.close}</button></li>`).join("");
   const n = b?.cells.length ?? 0;
   return `
   <section><h3 class="keyed"><span class="key">${editingIndex < 0 ? adv.rules.length + 1 : editingIndex + 1}</span>${editingIndex < 0 ? "New trigger" : "Edit trigger"}</h3>
@@ -516,21 +581,20 @@ function ruleEditor(): string {
 function checkPanel(): string {
   const issues = validate(adv, world);
   const errors = issues.filter((i) => i.level === "error");
-  const list = issues.map((i) => `<li class="${i.level}">${esc(i.text)}</li>`).join("");
+  const list = issues.map((i) => `<li class="${i.level}">${i.level === "error" ? GLYPH.alert : GLYPH.eye}<span>${esc(i.text)}</span></li>`).join("");
+  const ready = !errors.length;
   return `
-  <section><h3>Check</h3>
-    ${issues.length ? `<ul class="issues">${list}</ul>` : `<p class="ok">Everything looks right.</p>`}
+  <section class="status ${ready ? "ready" : "fix"}">
+    <span class="status-ic">${ready ? GLYPH.check : GLYPH.alert}</span>
+    <div><b>${ready ? "Ready to send" : `${errors.length} thing${errors.length === 1 ? "" : "s"} to fix`}</b><span>${ready ? (issues.length ? "A few notes below, nothing blocking." : "Everything checks out.") : "Fix these before you send it."}</span></div>
   </section>
-  <section><h3>Try it</h3>
-    <p class="muted">Play your adventure in the browser. Levers, buttons, plates, lamps and doors work. Water does not flow, and the final test happens on our server.</p>
-    <button type="button" id="go-test2" class="primary wide">${ICON.play}Test it</button>
-  </section>
-  <section><h3>Send it to us</h3>
-    <p>Save the file and send it to the Earthforge team. We look at it, try it on the test server and put it in the adventure pool.</p>
-    <label class="check"><input type="checkbox" id="consent" ${adv.meta.license ? "checked" : ""}><span>I built this myself and share it under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, so Earthforge and others may use and change it with credit.</span></label>
-    <button type="button" id="export2" class="wide" ${errors.length || !adv.meta.license ? "disabled" : ""}>Save adventure file</button>
-    ${errors.length ? `<p class="muted">Fix the red points first.</p>` : ""}
-    <p class="muted">Upload straight from here is coming. Until then, send the file in our Discord.</p>
+  ${issues.length ? `<ul class="issues">${list}</ul>` : ""}
+  <section><h3>Send it in three steps</h3>
+    <ol class="steps sendsteps">
+      <li><div><b>Play it once</b><span class="muted">Levers, buttons, plates, lamps and doors work here. The final test happens on our server.</span><button type="button" id="go-test2" class="primary">${ICON.play}Test it</button></div></li>
+      <li><div><b>Share it</b><label class="check"><input type="checkbox" id="consent" ${adv.meta.license ? "checked" : ""}><span>I built this myself and share it under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, so Earthforge and others may use and change it with credit.</span></label></div></li>
+      <li><div><b>Save and send</b><span class="muted">Send the file in our Discord. Upload from here is coming.</span><button type="button" id="export2" ${errors.length || !adv.meta.license ? "disabled" : ""}>${ICON.save}Save adventure file</button></div></li>
+    </ol>
   </section>
   <details><summary>What the server gets</summary><pre class="code">${esc(JSON.stringify(toDefinition(adv, "&lt;template id&gt;", 0), null, 2))}</pre><p class="muted">Heights are shown from the ground (0). Our tool adds the plate's real height.</p></details>`;
 }
@@ -541,7 +605,7 @@ function wirePanel() {
   on("#f-name", "change", (e) => { adv.meta.name = (e.target as HTMLInputElement).value.trim(); renderTitle(); commit(); });
   on("#f-author", "change", (e) => { adv.meta.author = (e.target as HTMLInputElement).value.trim(); commit(); });
   on("#f-desc", "change", (e) => { adv.meta.description = (e.target as HTMLTextAreaElement).value.trim(); commit(); });
-  on("#f-rarity", "change", (e) => { adv.meta.rarity = (e.target as HTMLSelectElement).value as Rarity; renderTitle(); commit(); });
+  on("input[name=f-rarity]", "change", (e) => { adv.meta.rarity = (e.target as HTMLInputElement).value as Rarity; renderTitle(); commit(); renderPanel(); });
   on("#go-test, #go-test2", "click", () => startTest());
   on("#export2", "click", () => exportFile(true));
   on("#consent", "change", (e) => { if ((e.target as HTMLInputElement).checked) adv.meta.license = "CC-BY-SA-4.0"; else delete adv.meta.license; commit(); renderPanel(); });

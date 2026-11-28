@@ -21,3 +21,50 @@ export const ICON = {
 export function mark(size = 26): string {
   return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 27.5 9v14L16 29.5 4.5 23V9Z" fill="var(--ink)"/><path d="M16 2.5 27.5 9 16 15.5 4.5 9Z" fill="var(--paper)" opacity=".9"/><path d="M16 15.5v14" stroke="var(--ground)" stroke-width="1.6"/><circle cx="16" cy="9" r="2.2" fill="var(--ink)"/></svg>`;
 }
+
+export const GLYPH = {
+  lever: svg('<path d="M4 15.5h12"/><rect x="6" y="12.5" width="8" height="3" rx=".8"/><path d="m10 12.5 3.4-7"/><circle cx="13.6" cy="5" r="1.6"/>', 16),
+  skull: svg('<path d="M5 13.5V9a5 5 0 0 1 10 0v4.5l-1.6 2h-6.8Z"/><circle cx="7.9" cy="9.6" r="1.3" fill="currentColor"/><circle cx="12.1" cy="9.6" r="1.3" fill="currentColor"/><path d="M9 15.5v-1.6M11 15.5v-1.6"/>', 16),
+  pickaxe: svg('<path d="M4 8.5C6.5 4.6 13.5 4.6 16 8.5"/><path d="m10 6.2-4.8 10"/>', 16),
+  plate: svg('<path d="M3 14h14"/><rect x="5" y="11.2" width="10" height="2.8" rx=".6"/><path d="M10 4v4.5M8 6.5l2 2 2-2"/>', 16),
+  area: svg('<rect x="3.5" y="3.5" width="13" height="13" rx="1" stroke-dasharray="2.4 2"/><circle cx="10" cy="10" r="2.2"/>', 16),
+  place: svg('<path d="M10 3.5 15.5 6.6v6.2L10 15.9 4.5 12.8V6.6Z"/><path d="M10 8v4M8 10h4"/>', 16),
+  remove: svg('<path d="M10 3.5 15.5 6.6v6.2L10 15.9 4.5 12.8V6.6Z" stroke-dasharray="2.2 2"/><path d="M8 10h4"/>', 16),
+  arrow: svg('<path d="M4 10h11M11.5 6.5 15 10l-3.5 3.5"/>', 16),
+  check: svg('<path d="m4.5 10.5 3.5 3.5 7.5-8"/>', 18),
+  alert: svg('<path d="M10 3.5 17 16H3Z"/><path d="M10 8.5v3.4M10 14.2v.1"/>', 18),
+  chest: svg('<rect x="3" y="7.5" width="14" height="9" rx="1.2"/><path d="M3 10.5h14M4.5 7.5c0-2.4 2.3-4 5.5-4s5.5 1.6 5.5 4"/><rect x="8.6" y="9.2" width="2.8" height="3" rx=".6"/>', 16),
+  eye: svg('<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z"/><circle cx="10" cy="10" r="2.2"/>', 18),
+  lock: svg('<rect x="4.5" y="9" width="11" height="8" rx="1.2"/><path d="M7 9V6.8a3 3 0 0 1 6 0V9"/>', 18),
+};
+
+export function mobFace(id: string, color: string, hostile: boolean, size = 28): string {
+  const n = id.replace("minecraft:", "");
+  const dark = "rgba(0,0,0,.55)";
+  let eyes = `<rect x="7" y="11" width="4" height="3" fill="${hostile ? "#ff5a4a" : "#14110f"}"/><rect x="17" y="11" width="4" height="3" fill="${hostile ? "#ff5a4a" : "#14110f"}"/>`;
+  let extra = "";
+  if (n === "creeper") { eyes = `<rect x="7" y="9" width="5" height="5" fill="#0d1a0b"/><rect x="16" y="9" width="5" height="5" fill="#0d1a0b"/>`; extra = `<path d="M12 14h4v3h2v5h-2v-2h-4v2h-2v-5h2Z" fill="#0d1a0b"/>`; }
+  else if (n === "spider" || n === "cave_spider") { eyes = `<rect x="6" y="10" width="3" height="3" fill="#ff3b30"/><rect x="11" y="10" width="2" height="2" fill="#ff3b30"/><rect x="15" y="10" width="2" height="2" fill="#ff3b30"/><rect x="19" y="10" width="3" height="3" fill="#ff3b30"/>`; }
+  else if (n === "skeleton" || n === "stray") { extra = `<rect x="9" y="17" width="10" height="2" fill="${dark}"/><path d="M11 17v2M14 17v2M17 17v2" stroke="${color}" stroke-width="1"/>`; }
+  else if (n === "pig") { extra = `<rect x="10" y="15" width="8" height="5" rx="1" fill="#e98585"/><rect x="12" y="17" width="1.5" height="1.5" fill="#8a3b3b"/><rect x="14.5" y="17" width="1.5" height="1.5" fill="#8a3b3b"/>`; }
+  else if (n === "cow" || n === "mooshroom") { extra = `<rect x="9" y="16" width="10" height="5" rx="1" fill="#d9c7b8"/><rect x="3" y="7" width="3" height="3" fill="${dark}"/><rect x="22" y="7" width="3" height="3" fill="${dark}"/>`; }
+  else if (n === "sheep") { extra = `<rect x="8" y="9" width="12" height="12" rx="2" fill="#b59b86"/>`; eyes = `<rect x="9" y="12" width="3" height="2" fill="#fff"/><rect x="16" y="12" width="3" height="2" fill="#fff"/>`; }
+  else if (n === "chicken") { extra = `<rect x="11" y="15" width="6" height="3" fill="#f3b23a"/><rect x="12" y="18" width="4" height="3" fill="#d8352a"/>`; }
+  else if (n === "slime") { eyes = `<rect x="7" y="9" width="4" height="4" fill="#1c3a14"/><rect x="17" y="9" width="4" height="4" fill="#1c3a14"/>`; extra = `<rect x="15" y="17" width="3" height="2" fill="#1c3a14"/>`; }
+  else if (hostile) { extra = `<rect x="9" y="18" width="10" height="2" fill="${dark}"/>`; }
+  return `<svg class="face" width="${size}" height="${size}" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="4" fill="${color}"/><rect x="1" y="20" width="26" height="7" rx="0" fill="rgba(0,0,0,.14)"/>${extra}${eyes}<rect x="1" y="1" width="26" height="26" rx="4" fill="none" stroke="rgba(0,0,0,.45)"/></svg>`;
+}
+
+export function chestArt(color: string, size = 112): string {
+  return `<svg width="${size}" height="${size * 0.8}" viewBox="0 0 120 96" aria-hidden="true">
+  <ellipse cx="60" cy="88" rx="44" ry="6" fill="rgba(0,0,0,.35)"/>
+  <rect x="14" y="40" width="92" height="46" rx="6" fill="${color}"/>
+  <rect x="14" y="40" width="92" height="46" rx="6" fill="url(#cs)"/>
+  <path d="M14 46c0-22 20-34 46-34s46 12 46 34Z" fill="${color}"/>
+  <path d="M14 46c0-22 20-34 46-34s46 12 46 34Z" fill="rgba(255,255,255,.14)"/>
+  <rect x="14" y="44" width="92" height="7" fill="rgba(0,0,0,.28)"/>
+  <rect x="50" y="42" width="20" height="24" rx="3" fill="#f6dd7a"/><rect x="57" y="51" width="6" height="8" rx="2" fill="#5a4310"/>
+  <path d="M22 86V46M98 86V46" stroke="rgba(0,0,0,.22)" stroke-width="4"/>
+  <defs><linearGradient id="cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0)"/><stop offset="1" stop-color="rgba(0,0,0,.28)"/></linearGradient></defs>
+</svg>`;
+}
