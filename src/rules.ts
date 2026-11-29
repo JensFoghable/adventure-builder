@@ -1,6 +1,6 @@
 import { CARRIER, MOBS, info } from "./blocks";
 import { matches, prettyName } from "./state";
-import { Action, Adventure, AIR, CellTest, Rule, SOUNDS, Vec3, World } from "./world";
+import { Action, Adventure, AIR, CAVE_AIR, CellTest, Rule, SOUNDS, Vec3, World } from "./world";
 
 export function describeWhen(rule: Rule): string {
   const parts: string[] = [];
@@ -28,6 +28,7 @@ export function describeCell(c: CellTest): string {
 
 export function describeState(s: string): string {
   if (s === AIR) return "air (block removed)";
+  if (s === CAVE_AIR) return "opened by a trigger";
   const name = prettyName(s);
   if (s.includes("powered=true")) return `${name} on`;
   if (s.includes("lit=true")) return `${name} lit`;
@@ -43,7 +44,7 @@ export function describeAction(a: Action): string {
 }
 
 export function cellHolds(world: World, c: CellTest): boolean {
-  const actual = world.get(c.pos[0], c.pos[1], c.pos[2]);
+  const actual = world.isCaveAir(c.pos[0], c.pos[1], c.pos[2]) ? CAVE_AIR : world.get(c.pos[0], c.pos[1], c.pos[2]);
   const want = c.is ?? c.not!;
   const list = Array.isArray(want) ? want : [want];
   const any = list.some((w) => matches(actual, w));

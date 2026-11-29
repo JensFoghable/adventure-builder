@@ -210,7 +210,7 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
   const lever = (p: Vec3) => ({ pos: p, is: mc("lever[powered=true]") });
   const sealCells = EMBERDEEP.seals.map((p) => ({ pos: p, is: AIR }));
   const glass: { pos: Vec3; block: string }[] = [];
-  for (let x = H0 + 2; x <= H1 - 2; x++) for (let z = H0 + 2; z <= H1 - 2; z++) glass.push({ pos: [x, -4, z], block: x === 0 && z === -4 ? mc("ladder[facing=south]") : AIR });
+  for (let x = H0 + 2; x <= H1 - 2; x++) for (let z = H0 + 2; z <= H1 - 2; z++) glass.push({ pos: [x, -4, z], block: x === 0 && z === -4 ? mc("ladder[facing=south]") : mc("cave_air") });
   const hatch: { pos: Vec3; block: string }[] = [];
   for (let x = -2; x <= 1; x++) for (let z = -2; z <= 1; z++) hatch.push({ pos: [x, -9, z], block: x === 1 && z === 1 ? mc("ladder[facing=north]") : AIR });
   adventure.rules = [
@@ -218,6 +218,16 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
       id: "glass",
       when: { blocks: { cells: [lever(EMBERDEEP.leverA), lever(EMBERDEEP.leverB)], latch: true } },
       then: [{ setBlocks: { cells: glass } }, { sound: { sound: mc("block.glass.break"), pos: [0, -4, 0] } }],
+    },
+    {
+      id: "alarm",
+      when: { blocks: { cells: glass.map((g) => ({ pos: g.pos, is: AIR })), min: 1, latch: true } },
+      then: [
+        { sound: { sound: mc("block.bell.use"), pos: [0, 0, 0], volume: 4 } },
+        ...([[-4.5, -1, -4.5], [4.5, -1, -4.5], [-4.5, -1, 4.5], [4.5, -1, 4.5], [-0.5, -1, 4.5], [-4.5, -1, -0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("zombie"), pos } })),
+        ...([[3.5, -1, -0.5], [-0.5, -1, -4.5], [0.5, -8, 0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("skeleton"), pos } })),
+        ...([[-2.5, -8, 2.5], [2.5, -8, 0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("witch"), pos } })),
+      ],
     },
     {
       id: "seals",
@@ -238,7 +248,7 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
       ],
     },
   ];
-  adventure.meta.description = "Pull the two levers on the rim to break the glass, smash the three purple seals, then climb into the vault and pull its lever.";
+  adventure.meta.description = "Pull the two levers on the rim to open the glass. Do not break the glass yourself: that sounds the alarm. Then smash the three purple seals, climb into the vault and pull its lever.";
   adventure.meta.license = "CC-BY-SA-4.0";
   adventure.blocks = w.toCells();
   return { adventure, world: w };

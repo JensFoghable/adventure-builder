@@ -70,6 +70,7 @@ export const SOUNDS: { id: string; label: string }[] = [
   { id: "minecraft:block.iron_door.open", label: "Iron door" },
   { id: "minecraft:block.stone.break", label: "Stone breaking" },
   { id: "minecraft:block.glass.break", label: "Glass breaking" },
+  { id: "minecraft:block.bell.use", label: "Alarm bell" },
   { id: "minecraft:entity.player.levelup", label: "Level up" },
   { id: "minecraft:entity.zombie.ambient", label: "Zombie groan" },
 ];
@@ -93,6 +94,7 @@ export interface Adventure {
 }
 
 export const AIR = "minecraft:air";
+export const CAVE_AIR = "minecraft:cave_air";
 export const DECK = "deck";
 
 export class World {
@@ -158,8 +160,21 @@ export class World {
     return this.palette[this.cells[this.i(x, y, z)]];
   }
 
+  private readonly caveAir = new Set<number>();
+
+  isCaveAir(x: number, y: number, z: number): boolean {
+    return this.inside(x, y, z) && this.caveAir.has(this.i(x, y, z));
+  }
+
   set(x: number, y: number, z: number, state: string): void {
     if (!this.inside(x, y, z) || this.isDeck(x, y, z)) return;
+    if (state === CAVE_AIR) {
+      this.cells[this.i(x, y, z)] = 0;
+      this.caveAir.add(this.i(x, y, z));
+      this.version++;
+      return;
+    }
+    this.caveAir.delete(this.i(x, y, z));
     let p = this.index.get(state);
     if (p === undefined) {
       p = this.palette.length;

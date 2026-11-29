@@ -31,7 +31,7 @@ const can = (set, p) => set.has(p.join(","));
 const start = [6, 1, 0];
 const log = ["ring " + ring];
 const R = Object.fromEntries(adv.rules.map((r) => [r.id, r]));
-const holds = (r) => (r.when.blocks?.cells ?? []).every((c) => cellHolds(world, c));
+const holds = (r) => { const b = r.when.blocks; if (!b) return true; const n = b.cells.filter((c) => cellHolds(world, c)).length; return n >= (b.min ?? b.cells.length); };
 const apply = (r) => { for (const a of r.then) if ("setBlocks" in a) for (const c of a.setBlocks.cells) world.set(...c.pos, c.block); };
 const on = (p) => world.set(...p, world.get(...p).replace("powered=false", "powered=true"));
 const ch = adv.chest.pos;
@@ -41,8 +41,11 @@ const near = (p) => [[0,0,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0],[0,1,0],
 log.push(["0 levers in reach", R.glass.when.blocks.cells.map((c) => near(c.pos))]);
 log.push(["0 ledge reachable", can(reachable, [0, -1, -5])]);
 log.push(["0 chamber reachable (want false)", can(reachable, [-1, -8, -1])]);
+log.push(["alarm quiet at start (want false)", holds(R.alarm)]);
+{ const g = R.glass.then[0].setBlocks.cells[10].pos, was = world.get(...g); world.set(...g, AIR); log.push(["alarm when glass is broken by hand", holds(R.alarm)]); world.set(...g, was); }
 R.glass.when.blocks.cells.forEach((c) => on(c.pos));
 log.push(["glass holds", holds(R.glass)]); apply(R.glass);
+log.push(["alarm after the levers opened the glass (want false)", holds(R.alarm)]);
 reachable = reach(start);
 log.push(["1 chamber reachable", can(reachable, [-1, -8, -1])]);
 log.push(["1 seals in reach", R.seals.when.blocks.cells.map((c) => near(c.pos))]);
