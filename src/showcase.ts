@@ -217,7 +217,11 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
     {
       id: "glass",
       when: { blocks: { cells: [lever(EMBERDEEP.leverA), lever(EMBERDEEP.leverB)], latch: true } },
-      then: [{ setBlocks: { cells: glass } }, { sound: { sound: mc("block.glass.break"), pos: [0, -4, 0] } }],
+      then: [
+        { setBlocks: { cells: glass } },
+        { sound: { sound: mc("block.piston.extend"), pos: [0, -3, 0], volume: 2 } },
+        ...([[-3, -3], [3, -3], [-3, 3], [3, 3]] as [number, number][]).map(([x, z]) => ({ sound: { sound: mc("block.glass.break"), pos: [x, -3, z] as Vec3, volume: 2 } })),
+      ],
     },
     {
       id: "alarm",
