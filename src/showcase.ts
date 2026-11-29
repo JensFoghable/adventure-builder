@@ -205,7 +205,7 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
   adventure.chest = { pos: [cx, cy, cz], cover: mc("gold_block") };
   const mob = (id: string, x: number, y: number, z: number, yaw = 0): MobPlacement => ({ id: mc(id), pos: [x, y, z], yaw });
   const deckMid = (12 + deck) / 2;
-  adventure.mobs = [mob("husk", -1.5, -8, 1.5, 1), mob("husk", 2.5, -8, -1.5, 3), mob("spider", -2.5, -8, -2.5), mob("cave_spider", -3.5, -8, 0.5, 2)];
+  adventure.mobs = [mob("husk", -1.5, -8, 1.5, 1), mob("husk", 2.5, -8, -2.5, 3)];
   if (deck >= 4) adventure.mobs.push(mob("sheep", deckMid - 0.5, 1, 1.5, 2), mob("sheep", -1.5, 1, deckMid - 0.5, 4), mob("chicken", 1.5, 1, -deckMid + 0.5), mob("chicken", -deckMid + 0.5, 1, -1.5, 1));
   const lever = (p: Vec3) => ({ pos: p, is: mc("lever[powered=true]") });
   const sealCells = EMBERDEEP.seals.map((p) => ({ pos: p, is: AIR }));
@@ -226,12 +226,11 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
         { setBlocks: { cells: hatch } },
         { sound: { sound: mc("block.stone.break"), pos: [0, -9, 0] } },
         { summon: { entity: mc("husk"), pos: [-1.5, -12, 0.5] } },
-        { summon: { entity: mc("cave_spider"), pos: [0.5, -12, -1.5] } },
       ],
     },
     {
       id: "vault",
-      when: { blocks: { cells: [lever(EMBERDEEP.vaultLever), ...sealCells] }, mobsCleared: true },
+      when: { blocks: { cells: [lever(EMBERDEEP.vaultLever), ...sealCells] } },
       then: [
         { chest: {} },
         { sound: { sound: mc("entity.player.levelup"), pos: [0.5, -11.5, 0.5] } },
@@ -239,7 +238,7 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
       ],
     },
   ];
-  adventure.meta.description = "Pull the two levers on the rim to break the glass, smash the three purple seals, then beat every monster and pull the vault lever.";
+  adventure.meta.description = "Pull the two levers on the rim to break the glass, smash the three purple seals, then climb into the vault and pull its lever.";
   adventure.meta.license = "CC-BY-SA-4.0";
   adventure.blocks = w.toCells();
   return { adventure, world: w };
