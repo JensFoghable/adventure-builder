@@ -157,9 +157,7 @@ export function emberdeepKeep(): { adventure: Adventure; world: World } {
       set(x, f, z, t > 0.72 ? mc("mossy_cobblestone") : t > 0.6 ? mc("cobblestone") : t < 0.18 ? mc("coarse_dirt") : t < 0.3 ? mc("andesite") : mc("stone"));
       const h = hash2(x, z, 31);
       const keep = (x === -6 && z === -2) || (x === 1 && z === -6) || x <= -5 && z >= 1;
-      if (h < 0.06) set(x, f + 1, z, mc("brown_mushroom"));
-      else if (h < 0.1) set(x, f + 1, z, mc("red_mushroom"));
-      else if (h < 0.16 && !keep) {
+      if (h < 0.16 && !keep) {
         const tall = 1 + Math.floor(hash2(x, z, 32) * 3);
         set(x, f + 1, z, mc("andesite"));
         for (let y = f + 2; y <= f + tall; y++) if (get(x, y, z) === AIR) set(x, y, z, mc("cobblestone_wall"));
@@ -282,6 +280,16 @@ export function emberdeepKeep(): { adventure: Adventure; world: World } {
         else set(x, y, z, AIR);
       }
   for (const [x, z] of [[-3, -3], [2, -3], [-3, 2], [2, 2]]) set(x, -19, z, mc("gold_block"));
+  for (let i = -3; i <= 2; i++) {
+    for (const [x, z] of [[-4, i], [3, i], [i, 3]]) {
+      set(x, -17, z, (i & 1) === 0 ? mc("gold_block") : mc("chiseled_stone_bricks"));
+      if (!(x === -1 && z === 3)) set(x, -18, z, mc("bookshelf"));
+    }
+    set(i, -17, -4, (i & 1) === 0 ? mc("gold_block") : mc("chiseled_stone_bricks"));
+  }
+  for (const [x, z] of [[-3, -3], [2, -3], [-3, 2], [2, 2]]) set(x, -16, z, mc("cobweb"));
+  for (let z = -2; z <= -1; z++) set(0, -18, z, mc("red_carpet"));
+  set(-1, -18, 1, mc("red_carpet")); set(0, -18, 1, mc("red_carpet"));
   set(0, -18, 0, mc("chiseled_stone_bricks"));
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) set(x, -18, z, mc("polished_andesite_slab[type=bottom]"));
   for (let y = -18; y <= -16; y++) set(-1, y, 2, mc("ladder[facing=north]"));
@@ -438,7 +446,7 @@ export function emberdeepKeep(): { adventure: Adventure; world: World } {
     for (let z = -8; z <= 7; z++) {
       if (get(x, 1, z) !== AIR) continue;
       const g = x >= -4 && x <= 3 && z >= -4 && z <= 3 ? get(x, 0, z) : "deck";
-      if (g !== "deck" && g !== mc("grass_block")) continue;
+      if (g !== mc("grass_block")) continue;
       const h = hash2(x, z, 41);
       if (h < 0.3) set(x, 1, z, mc(flowers[Math.floor(hash2(x, z, 42) * flowers.length)]));
     }
@@ -477,7 +485,7 @@ export function emberdeepKeep(): { adventure: Adventure; world: World } {
     },
     {
       id: "vault",
-      when: { blocks: { cells: [lever(EMBERDEEP.vaultLever)] }, mobsCleared: true },
+      when: { blocks: { cells: [lever(EMBERDEEP.vaultLever), ...EMBERDEEP.seals.map((p) => ({ pos: [p[0], (floorAt(p[0], p[2]) ?? -15) + 2, p[2]] as Vec3, is: AIR }))] }, mobsCleared: true },
       then: [
         { chest: {} },
         { setBlocks: { cells: [[-3, -3], [2, -3], [-3, 2], [2, 2]].map(([x, z]) => ({ pos: [x, -16, z] as Vec3, block: mc("glowstone") })) } },

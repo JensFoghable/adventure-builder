@@ -46,6 +46,7 @@ log.push(["stage1 cavern dais reachable", can(reachable, [2, -14, -1])]);
 log.push(["stage1 seals in reach", R.seals.when.blocks.cells.map((c) => near(c.pos))]);
 log.push(["stage1 vault floor reachable (should be false)", can(reachable, [-2, -18, 1])]);
 log.push(["seals hold before mining (should be false)", holds(R.seals)]);
+{ const lv = R.vault.when.blocks.cells[0].pos, was = world.get(...lv); world.set(...lv, was.replace("powered=false", "powered=true")); log.push(["vault holds with seals intact and lever on (should be false)", holds(R.vault)]); world.set(...lv, was); }
 for (const c of R.seals.when.blocks.cells) world.set(...c.pos, AIR);
 log.push(["seals hold", holds(R.seals)]); apply(R.seals);
 reachable = reach(start);
