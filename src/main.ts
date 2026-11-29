@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { BLOCKS, CATEGORIES, Category, MOBS, RARITY_COLOR, Rarity, info, paletteFor } from "./blocks";
 import { leverCellar } from "./examples";
+import { emberdeepKeep } from "./showcase";
 import { ICON, GLYPH, chestArt, mark, mobFace } from "./icons";
 import { facingFromDir, placements } from "./place";
 import { Playtest } from "./play";
@@ -1088,7 +1089,7 @@ function showStart(canClose: boolean) {
         <label class="field"><span>Depth to bedrock</span><select id="n-depth">${[9, 13, 16, 20].map((d) => `<option value="${d}" ${d === 13 ? "selected" : ""}>${d} layers${d === 13 ? " (like most originals)" : ""}</option>`).join("")}</select></label>
         <label class="field"><span>Rarity</span><select id="n-rarity">${["COMMON", "UNCOMMON", "RARE", "EPIC"].map((r) => `<option value="${r}">${r.charAt(0) + r.slice(1).toLowerCase()}</option>`).join("")}</select></label>
       </div>
-      <div class="row"><button type="submit" class="primary">Start building</button><button type="button" id="n-example">Open an example</button>${canClose ? `<button type="button" id="n-close" class="ghost">Back</button>` : ""}</div>
+      <div class="row"><button type="submit" class="primary">Start building</button><button type="button" id="n-example">Small example</button><button type="button" id="n-example-big">Big example</button>${canClose ? `<button type="button" id="n-close" class="ghost">Back</button>` : ""}</div>
     </form>
     <p class="fine">This page ships no Mojang files. Its blocks are drawn by the page itself. Earthforge is not affiliated with Mojang or Microsoft.</p>
   </div>`;
@@ -1104,6 +1105,7 @@ function showStart(canClose: boolean) {
     fullPrompt("start");
   };
   $("#n-example").onclick = () => { const ex = leverCellar(); s.hidden = true; tab = "rules"; load(ex.adventure, ex.world); toast("Press Test it to play the example"); };
+  $("#n-example-big").onclick = () => { const ex = emberdeepKeep(); s.hidden = true; tab = "rules"; load(ex.adventure, ex.world); toast("Use the Layer slider to look inside, or press Test it to play"); };
   if (canClose) $("#n-close").onclick = () => { s.hidden = true; };
 }
 
@@ -1293,4 +1295,4 @@ if (draft) {
 }
 loop();
 
-if (import.meta.env.DEV) Object.assign(window, { __dbg: () => ({ adv, world, stage, cutY }) });
+if (import.meta.env.DEV) Object.assign(window, { __dbg: () => ({ adv, world, stage, cutY, controls }) });

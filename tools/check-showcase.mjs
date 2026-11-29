@@ -1,0 +1,22 @@
+import { build } from "esbuild";
+import { writeFileSync } from "node:fs";
+const src = `
+import { emberdeepKeep, EMBERDEEP } from "./src/showcase";
+import { validate, cellHolds } from "./src/rules";
+const { adventure, world } = emberdeepKeep();
+const out = { issues: validate(adventure, world), cells: adventure.blocks.cells.length, palette: adventure.blocks.palette.length, seals: EMBERDEEP.seals.map((p) => [p, world.get(...p), world.get(p[0], p[1]-1, p[2])]) };
+const chk = {};
+for (const r of adventure.rules) chk[r.id] = (r.when.blocks?.cells ?? []).map((c) => [c.pos, world.get(...c.pos)]);
+out.checks = chk;
+out.mobs = adventure.mobs.map((m) => [m.id, m.pos, world.get(...m.pos.map(Math.floor)), world.get(Math.floor(m.pos[0]), Math.floor(m.pos[1]) - 1, Math.floor(m.pos[2]))]);
+out.summons = adventure.rules.flatMap((r) => r.then.filter((a) => "summon" in a).map((a) => [a.summon.entity, a.summon.pos, world.get(...a.summon.pos.map(Math.floor)), world.get(Math.floor(a.summon.pos[0]), Math.floor(a.summon.pos[1]) - 1, Math.floor(a.summon.pos[2]))]));
+out.chest = [adventure.chest, world.get(...adventure.chest.pos), world.get(adventure.chest.pos[0], adventure.chest.pos[1]-1, adventure.chest.pos[2])];
+const lava = []; world.forEach((x,y,z,s) => { if (s === "minecraft:lava") { for (const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]]) { const n = world.get(x+dx,y+dy,z+dz); if (n === "minecraft:air" || /torch|ladder|mushroom|carpet|bars|vine|leaves|log|planks|fence|wool|hay|bookshelf/.test(n)) lava.push([[x,y,z],[dx,dy,dz],n]); } } });
+out.lavaLeaks = lava;
+const leaf = []; world.forEach((x,y,z,s) => { if (/leaves/.test(s) && !s.includes("persistent=true")) leaf.push([x,y,z]); });
+out.nonPersistentLeaves = leaf.length;
+process.stdout.write(JSON.stringify(out, null, 1));
+globalThis.__adv = adventure;
+`;
+const out = await build({ stdin: { contents: src + "\nimport('node:fs').then(fs => fs.writeFileSync('tools/samples/emberdeep-keep.adventure.json', JSON.stringify(globalThis.__adv)));", resolveDir: process.cwd(), loader: "ts" }, bundle: true, write: false, platform: "node", format: "esm", loader: { ".json": "json" } });
+await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
