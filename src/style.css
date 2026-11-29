@@ -181,6 +181,8 @@ textarea { resize: vertical; line-height: 1.45; }
 .adds { display: flex; flex-wrap: wrap; gap: 4px; }
 .adds button { height: 28px; font-size: 0.78rem; padding: 0 0.6rem; background: var(--page); border-style: dashed; }
 .adds button:hover { border-style: solid; border-color: var(--ink); }
+.sound-add { margin-top: 4px; }
+.sound-add select { height: 28px; font-size: 0.78rem; flex: 1; min-width: 0; }
 .cond { display: flex; align-items: center; justify-content: space-between; background: var(--page); border: 1px solid var(--rule); border-radius: var(--r); padding: 0.2rem 0.2rem 0.2rem 0.6rem; font-size: 0.84rem; }
 .row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .chooser { display: grid; gap: 0.35rem; padding: 0.8rem; border-radius: var(--r); background: var(--page); border: 1px solid var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }

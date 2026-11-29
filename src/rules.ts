@@ -1,6 +1,6 @@
 import { CARRIER, MOBS, info } from "./blocks";
 import { matches, prettyName } from "./state";
-import { Action, Adventure, AIR, CellTest, Rule, Vec3, World } from "./world";
+import { Action, Adventure, AIR, CellTest, Rule, SOUNDS, Vec3, World } from "./world";
 
 export function describeWhen(rule: Rule): string {
   const parts: string[] = [];
@@ -38,6 +38,7 @@ export function describeState(s: string): string {
 export function describeAction(a: Action): string {
   if ("chest" in a) return "the adventure chest appears";
   if ("setBlocks" in a) return a.setBlocks.cells.length === 1 ? `set ${describeState(a.setBlocks.cells[0].block)} at ${a.setBlocks.cells[0].pos.join(" ")}` : `change ${a.setBlocks.cells.length} blocks`;
+  if ("sound" in a) return `play ${(SOUNDS.find((s) => s.id === a.sound.sound)?.label ?? a.sound.sound).toLowerCase()} sound at ${a.sound.pos.map((v) => +v.toFixed(1)).join(" ")}`;
   return `spawn ${prettyName(a.summon.entity)} at ${a.summon.pos.map((v) => +v.toFixed(1)).join(" ")}`;
 }
 
@@ -95,6 +96,7 @@ export function toDefinition(adv: Adventure, templateId: string, offsetY: number
   const mapAction = (a: Action): Action => {
     if ("setBlocks" in a) return { setBlocks: { cells: a.setBlocks.cells.map((c) => ({ pos: shift(c.pos), block: c.block })) } };
     if ("summon" in a) return { summon: { entity: a.summon.entity, pos: shift(a.summon.pos) } };
+    if ("sound" in a) return { sound: { ...a.sound, pos: shift(a.sound.pos) } };
     return a;
   };
   return {

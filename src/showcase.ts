@@ -469,6 +469,7 @@ export function emberdeepKeep(): { adventure: Adventure; world: World } {
       when: { blocks: { cells: [lever(EMBERDEEP.leverWest), lever(EMBERDEEP.leverEast)], latch: true } },
       then: [
         { setBlocks: { cells: [-1, 0].flatMap((x) => [-7, -6, -5].map((y) => ({ pos: [x, y, 3] as Vec3, block: AIR }))) } },
+        { sound: { sound: mc("block.piston.extend"), pos: [0, -5.5, 3.5] } },
         { summon: { entity: mc("skeleton"), pos: [2.5, -14, -1.5] } },
         { summon: { entity: mc("skeleton"), pos: [-2.5, -14, -2.5] } },
       ],
@@ -478,6 +479,7 @@ export function emberdeepKeep(): { adventure: Adventure; world: World } {
       when: { blocks: { cells: EMBERDEEP.seals.map((p) => ({ pos: [p[0], (floorAt(p[0], p[2]) ?? -15) + 2, p[2]] as Vec3, is: AIR })) } },
       then: [
         { setBlocks: { cells: [{ pos: [-1, -15, 1], block: AIR }, { pos: [0, -15, 1], block: AIR }, { pos: [0, -15, 2], block: AIR }, { pos: [-1, -15, 2], block: mc("ladder[facing=north]") }] } },
+        { sound: { sound: mc("block.stone.break"), pos: [0, -14.5, 2] } },
         { summon: { entity: mc("husk"), pos: [-2.5, -14, -2.5] } },
         { summon: { entity: mc("husk"), pos: [2.5, -14, 0.5] } },
         { summon: { entity: mc("stray"), pos: [-0.5, -14, -3.5] } },
@@ -488,6 +490,7 @@ export function emberdeepKeep(): { adventure: Adventure; world: World } {
       when: { blocks: { cells: [lever(EMBERDEEP.vaultLever), ...EMBERDEEP.seals.map((p) => ({ pos: [p[0], (floorAt(p[0], p[2]) ?? -15) + 2, p[2]] as Vec3, is: AIR }))] }, mobsCleared: true },
       then: [
         { chest: {} },
+        { sound: { sound: mc("entity.player.levelup"), pos: [0.5, -16.5, 0.5] } },
         { setBlocks: { cells: [[-3, -3], [2, -3], [-3, 2], [2, 2]].map(([x, z]) => ({ pos: [x, -16, z] as Vec3, block: mc("glowstone") })) } },
       ],
     },

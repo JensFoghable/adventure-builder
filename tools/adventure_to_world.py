@@ -283,6 +283,11 @@ def definition(adv, template_id, g):
             return {"setBlocks": {"cells": [{"pos": shift(c["pos"]), "block": c["block"]} for c in a["setBlocks"]["cells"]]}}
         if "summon" in a:
             return {"summon": {"entity": a["summon"]["entity"], "pos": shift(a["summon"]["pos"])}}
+        if "sound" in a:
+            snd = a["sound"]
+            if not re.fullmatch(r"minecraft:[a-z0-9_.]+", str(snd.get("sound", ""))):
+                raise Fail(f"not a sound event id: {snd.get('sound')!r}")
+            return {"sound": {**snd, "pos": shift(snd["pos"])}}
         return a
 
     shows = any("chest" in a for r in adv["rules"] for a in r["then"])

@@ -61,7 +61,16 @@ export interface When {
 export type Action =
   | { chest: Record<string, never> }
   | { setBlocks: { cells: { pos: Vec3; block: string }[] } }
-  | { summon: { entity: string; pos: Vec3 } };
+  | { summon: { entity: string; pos: Vec3 } }
+  | { sound: { sound: string; pos: Vec3; volume?: number; pitch?: number } };
+
+export const SOUNDS: { id: string; label: string }[] = [
+  { id: "minecraft:block.piston.extend", label: "Piston" },
+  { id: "minecraft:block.iron_door.open", label: "Iron door" },
+  { id: "minecraft:block.stone.break", label: "Stone breaking" },
+  { id: "minecraft:entity.player.levelup", label: "Level up" },
+  { id: "minecraft:entity.zombie.ambient", label: "Zombie groan" },
+];
 
 export interface Rule {
   id: string;

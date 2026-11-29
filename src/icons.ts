@@ -36,6 +36,7 @@ export const GLYPH = {
   alert: svg('<path d="M10 3.5 17 16H3Z"/><path d="M10 8.5v3.4M10 14.2v.1"/>', 18),
   chest: svg('<rect x="3" y="7.5" width="14" height="9" rx="1.2"/><path d="M3 10.5h14M4.5 7.5c0-2.4 2.3-4 5.5-4s5.5 1.6 5.5 4"/><rect x="8.6" y="9.2" width="2.8" height="3" rx=".6"/>', 16),
   eye: svg('<path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z"/><circle cx="10" cy="10" r="2.2"/>', 18),
+  sound: svg('<path d="M3.5 8h3l4-3.5v11l-4-3.5h-3Z"/><path d="M13.5 7.2a4 4 0 0 1 0 5.6M15.6 5.2a7 7 0 0 1 0 9.6"/>', 16),
   lock: svg('<rect x="4.5" y="9" width="11" height="8" rx="1.2"/><path d="M7 9V6.8a3 3 0 0 1 6 0V9"/>', 18),
 };
 

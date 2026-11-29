@@ -10,7 +10,7 @@ import { Playtest } from "./play";
 import { toDefinition, validate } from "./rules";
 import { Stage, cellBox, raycast, solidForPick } from "./stage";
 import { formatState, parseState, prettyName, shortName } from "./state";
-import { Action, Adventure, AIR, CellTest, DECK, GROUNDS, PRESETS, Rule, Vec3, World, newAdventure } from "./world";
+import { Action, Adventure, AIR, CellTest, DECK, GROUNDS, PRESETS, Rule, SOUNDS, Vec3, World, newAdventure } from "./world";
 
 type Tool = "build" | "mine" | "pick" | "fill" | "chest" | "mob";
 type Tab = "adventure" | "chest" | "mobs" | "rules" | "check";
@@ -323,6 +323,7 @@ function drawMarkers() {
     for (const a of r.then) {
       if ("setBlocks" in a) for (const c of a.setBlocks.cells) add(c.pos, "#8fd0ff", tag());
       if ("summon" in a) add(a.summon.pos.map(Math.floor) as Vec3, "#ff8a80", tag());
+      if ("sound" in a) add(a.sound.pos.map(Math.floor) as Vec3, "#ffd166", tag());
     }
   });
 }
@@ -538,6 +539,7 @@ function thenChips(r: Rule): string {
       const blk = a.setBlocks.cells[0]?.block ?? AIR;
       return blk === AIR ? chip(GLYPH.remove, "Remove block") : chip(swatchIcon(blk), `Place ${prettyName(blk).toLowerCase()}`);
     }
+    if ("sound" in a) return chip(GLYPH.sound, `Sound: ${(SOUNDS.find((s) => s.id === a.sound.sound)?.label ?? shortName(a.sound.sound)).toLowerCase()}`);
     const info = MOBS.find((m) => m.id === a.summon.entity);
     return chip(info ? mobFace(info.id, info.color, info.hostile, 16) : "", `Spawn ${prettyName(a.summon.entity).toLowerCase()}`);
   }).join("") || chip("", "Nothing yet", "quiet");
@@ -572,6 +574,10 @@ function ruleEditor(): string {
       <button type="button" id="act-set">+ Change a block</button>
       <button type="button" id="act-air">+ Remove a block</button>
       <button type="button" id="act-mob">+ Spawn ${esc(prettyName(mob))}</button>
+    </div>
+    <div class="adds sound-add">
+      <select id="act-sound-name" aria-label="Sound">${SOUNDS.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join("")}</select>
+      <button type="button" id="act-sound">+ Play a sound</button>
     </div>
     <p class="muted">"Change a block" uses the block selected on the left. "Spawn" uses the mob selected under Mobs.</p>
   </section>
@@ -645,6 +651,7 @@ function wirePanel() {
   on("#act-set", "click", () => pickAction(block));
   on("#act-air", "click", () => pickAction(AIR));
   on("#act-mob", "click", () => pickSpawn());
+  on("#act-sound", "click", () => pickSound($<HTMLSelectElement>("#act-sound-name").value));
   on("#r-save", "click", () => saveRule());
   on("#r-cancel", "click", () => { editing = null; pick = null; updateBanner(); renderPanel(); drawMarkers(); });
 }
@@ -773,6 +780,14 @@ function pickSpawn() {
     label: `Click where ${prettyName(mob)} should appear.`,
     kind: "space",
     done: (cell) => { setPick(null); editing!.then.push({ summon: { entity: mob, pos: [cell[0] + 0.5, cell[1], cell[2] + 0.5] } }); renderPanel(); drawMarkers(); },
+  });
+}
+
+function pickSound(id: string) {
+  setPick({
+    label: "Click where the sound should come from.",
+    kind: "space",
+    done: (cell) => { setPick(null); editing!.then.push({ sound: { sound: id, pos: [cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5] } }); renderPanel(); drawMarkers(); },
   });
 }
 

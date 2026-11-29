@@ -199,6 +199,8 @@ export class Playtest {
       for (const c of a.setBlocks.cells) this.world.set(c.pos[0], c.pos[1], c.pos[2], c.block);
     } else if ("summon" in a) {
       this.spawn(a.summon.entity, a.summon.pos, 0);
+    } else if ("sound" in a) {
+      playCue(a.sound.sound, a.sound.volume ?? 1, a.sound.pitch ?? 1);
     }
     this.dirty = true;
   }
@@ -568,4 +570,31 @@ export class Playtest {
 
 function escape(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+}
+
+let audio: AudioContext | null = null;
+
+function playCue(id: string, volume: number, pitch: number) {
+  try {
+    audio ??= new AudioContext();
+    const ctx = audio, t = ctx.currentTime;
+    const tones: [number, number, OscillatorType][] =
+      id.includes("levelup") ? [[523, 0, "triangle"], [659, 0.09, "triangle"], [784, 0.18, "triangle"], [1047, 0.27, "triangle"]]
+      : id.includes("zombie") ? [[110, 0, "sawtooth"], [92, 0.25, "sawtooth"]]
+      : id.includes("iron_door") ? [[180, 0, "square"], [140, 0.08, "square"]]
+      : [[90, 0, "square"], [70, 0.05, "sawtooth"]];
+    for (const [f, at, type] of tones) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f * pitch, t + at);
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(0.18 * Math.min(1, volume), t + at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + (id.includes("levelup") ? 0.22 : 0.3));
+      o.connect(g).connect(ctx.destination);
+      o.start(t + at);
+      o.stop(t + at + 0.35);
+    }
+  } catch {
+    // no audio in this browser
+  }
 }
