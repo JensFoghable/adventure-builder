@@ -328,6 +328,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         adv = load(a.file)
+        global OFFSET, S
+        OFFSET = max(35, adv["plate"]["depth"] + 19)
+        S = OFFSET - 1
+        if S + adv["plate"]["height"] > 63:
+            raise Fail("the plate is too tall for its depth")
         g = geometry(adv)
         name = adv["meta"]["name"].strip()
         rarity = adv["meta"]["rarity"]
