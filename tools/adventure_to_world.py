@@ -91,7 +91,99 @@ def load(path):
         raise Fail("the adventure has no author; the builder's player name goes under Made by")
     if not adv.get("chest"):
         raise Fail("the adventure has no chest")
+    check_actions(adv)
     return adv
+
+
+MOBS = {"minecraft:" + n for n in ("zombie", "skeleton", "spider", "creeper", "pig", "cow", "mooshroom", "sheep", "chicken", "rabbit",
+                                   "wolf", "cat", "horse", "llama", "squid", "villager", "iron_golem")}
+SOUNDS = {"minecraft:" + n for n in ("block.piston.extend", "block.stone.break", "block.glass.break", "entity.player.levelup",
+                                     "entity.zombie.ambient", "entity.generic.explode", "entity.creeper.primed", "block.note_block.pling")}
+STATE_RE = re.compile(r"^[a-z0-9_.:/\-\[\]=,]{1,200}$")
+
+
+def check_actions(adv):
+    p = adv["plate"]
+    W, D = p["ring"]
+    hx, hz = p["opening"]
+
+    def inside(pos, what):
+        if not (isinstance(pos, list) and len(pos) == 3 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in pos)):
+            raise Fail(f"{what} has a bad position")
+        x, y, z = math.floor(pos[0]), math.floor(pos[1]), math.floor(pos[2])
+        if not (-W // 2 <= x < W // 2 and -D // 2 <= z < D // 2 and -p["depth"] < y <= p["height"]):
+            raise Fail(f"{what} at {pos} is outside the plate")
+        if y == 0 and not (-hx // 2 <= x < hx // 2 and -hz // 2 <= z < hz // 2):
+            raise Fail(f"{what} at {pos} is in the deck")
+
+    def state(text, what):
+        if not isinstance(text, str) or not STATE_RE.match(text):
+            raise Fail(f"{what} is not a block state")
+        return parse_state(text)[0]
+
+    for m in adv["mobs"]:
+        if m.get("id") not in MOBS:
+            raise Fail(f"mob {m.get('id')!r} is not one the server and the phones support")
+        inside(m.get("pos"), f"mob {m['id']}")
+
+    def act(a, where):
+        if not isinstance(a, dict) or len(a) != 1:
+            raise Fail(f"{where}: an action must have exactly one kind")
+        (kind, v), = a.items()
+        if kind == "chest":
+            if where == "start":
+                raise Fail("the chest can only be shown by a trigger")
+        elif kind == "setBlocks":
+            cells = v.get("cells") if isinstance(v, dict) else None
+            if not isinstance(cells, list) or not 1 <= len(cells) <= 512:
+                raise Fail(f"{where}: setBlocks needs 1 to 512 cells")
+            for c in cells:
+                name = state(c.get("block"), f"{where}: setBlocks block")
+                if name not in ALLOWED_BLOCKS and name not in (AIR, "minecraft:cave_air"):
+                    raise Fail(f"{where}: setBlocks uses {name}, which the converter does not allow")
+                inside(c.get("pos"), f"{where}: setBlocks cell")
+        elif kind == "summon":
+            if not isinstance(v, dict) or v.get("entity") not in MOBS:
+                raise Fail(f"{where}: summon of {v.get('entity') if isinstance(v, dict) else v!r} is not allowed")
+            inside(v.get("pos"), f"{where}: summon")
+        elif kind == "sound":
+            if not isinstance(v, dict) or v.get("sound") not in SOUNDS:
+                raise Fail(f"{where}: sound {v.get('sound') if isinstance(v, dict) else v!r} is not one the phones can play")
+            for k in ("volume", "pitch"):
+                if k in v and not (isinstance(v[k], (int, float)) and 0 < v[k] <= 4):
+                    raise Fail(f"{where}: sound {k} must be above 0 and at most 4")
+            inside(v.get("pos"), f"{where}: sound")
+        else:
+            raise Fail(f"{where}: unknown action {kind!r}")
+
+    for a in adv.get("start", []):
+        act(a, "start")
+    for r in adv["rules"]:
+        rid = r.get("id")
+        if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", rid):
+            raise Fail(f"trigger id {rid!r} must be 1 to 32 letters, digits, - or _")
+        when = r.get("when") or {}
+        if not set(when) <= {"blocks", "mobsCleared"} or not when:
+            raise Fail(f"trigger {rid}: unknown or missing condition")
+        b = when.get("blocks")
+        if b is not None:
+            if not isinstance(b.get("cells"), list) or not 1 <= len(b["cells"]) <= 256:
+                raise Fail(f"trigger {rid}: block checks need 1 to 256 cells")
+            for c in b["cells"]:
+                want = c.get("is", c.get("not"))
+                for w in (want if isinstance(want, list) else [want]):
+                    state(w, f"trigger {rid}: block check")
+                inside(c.get("pos"), f"trigger {rid}: block check")
+        mc = when.get("mobsCleared")
+        if mc is not None and mc is not True:
+            if not (isinstance(mc, dict) and isinstance(mc.get("within"), list) and len(mc["within"]) == 2):
+                raise Fail(f"trigger {rid}: bad mobsCleared")
+            for c in mc["within"]:
+                inside(c, f"trigger {rid}: mob area corner")
+        if not isinstance(r.get("then"), list) or not 1 <= len(r["then"]) <= 64:
+            raise Fail(f"trigger {rid}: needs 1 to 64 actions")
+        for a in r["then"]:
+            act(a, f"trigger {rid}")
 
 
 def geometry(adv):

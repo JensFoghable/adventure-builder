@@ -11,6 +11,7 @@ const server = createApp({
   adminToken,
   origins: list(env.ALLOWED_ORIGINS),
   trustProxy: !!env.TRUST_PROXY && env.TRUST_PROXY !== "0",
+  maxSubmissions: env.MAX_SUBMISSIONS ? Number(env.MAX_SUBMISSIONS) : undefined,
   convert: env.CONVERTER_SCRIPT ? (args) => runConverter({ ...args, script: env.CONVERTER_SCRIPT, python: env.PYTHON || undefined }) : null,
 });
 

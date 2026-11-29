@@ -361,3 +361,17 @@ describe("real converter", { skip: python.status !== 0 || !fs.existsSync(sample)
     }
   });
 });
+
+describe("storage cap", () => {
+  test("refuses new submissions once the cap is reached", async () => {
+    const s = await boot({ app: { submitLimit: 100, maxSubmissions: 2 } });
+    try {
+      assert.equal((await s.call("POST", "/api/submissions", { body: adventure() })).status, 201);
+      assert.equal((await s.call("POST", "/api/submissions", { body: adventure() })).status, 201);
+      assert.equal((await s.call("POST", "/api/submissions", { body: adventure() })).status, 503);
+    } finally {
+      await s.close();
+      fs.rmSync(s.dir, { recursive: true, force: true });
+    }
+  });
+});

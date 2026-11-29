@@ -63,6 +63,7 @@ export function createApp(options = {}) {
   const submitLimit = new Limiter(options.submitLimit ?? 5, options.submitWindowMs ?? 3600_000, now);
   const failLimit = new Limiter(options.authFailLimit ?? 20, 3600_000, now);
   const approving = new Set();
+  const maxSubmissions = options.maxSubmissions ?? 2000;
 
   const metaFile = (id) => path.join(submissionsDir, id, "meta.json");
   const readMeta = async (id) => {
@@ -120,6 +121,9 @@ export function createApp(options = {}) {
     const { text, value } = await readJson(req);
     const check = checkAdventure(value);
     if (!check.ok) throw new HttpError(422, check.error);
+    let count = 0;
+    try { count = (await fs.readdir(submissionsDir)).filter((n) => ID.test(n)).length; } catch { }
+    if (count >= maxSubmissions) throw new HttpError(503, "We have too many adventures waiting for review. Try again later, or share the file in Discord.");
     const id = crypto.randomBytes(8).toString("hex");
     const dir = path.join(submissionsDir, id);
     await fs.mkdir(dir, { recursive: true });
