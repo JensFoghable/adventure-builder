@@ -67,10 +67,11 @@ export type Action =
 
 export const SOUNDS: { id: string; label: string }[] = [
   { id: "minecraft:block.piston.extend", label: "Piston" },
-  { id: "minecraft:block.iron_door.open", label: "Iron door" },
   { id: "minecraft:block.stone.break", label: "Stone breaking" },
   { id: "minecraft:block.glass.break", label: "Glass breaking" },
-  { id: "minecraft:block.bell.use", label: "Alarm bell" },
+  { id: "minecraft:entity.generic.explode", label: "Explosion" },
+  { id: "minecraft:entity.creeper.primed", label: "Creeper hiss" },
+  { id: "minecraft:block.note_block.pling", label: "Chime" },
   { id: "minecraft:entity.player.levelup", label: "Level up" },
   { id: "minecraft:entity.zombie.ambient", label: "Zombie groan" },
 ];

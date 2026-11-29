@@ -223,7 +223,8 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
       id: "alarm",
       when: { blocks: { cells: glass.map((g) => ({ pos: g.pos, is: AIR })), min: 1, latch: true } },
       then: [
-        { sound: { sound: mc("block.bell.use"), pos: [0, 0, 0], volume: 4 } },
+        { sound: { sound: mc("entity.generic.explode"), pos: [0, -2, 0], volume: 4 } },
+        { sound: { sound: mc("entity.zombie.ambient"), pos: [0, -1, 0], volume: 4 } },
         ...([[-4.5, -1, -4.5], [4.5, -1, -4.5], [-4.5, -1, 4.5], [4.5, -1, 4.5], [-0.5, -1, 4.5], [-4.5, -1, -0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("zombie"), pos } })),
         ...([[3.5, -1, -0.5], [-0.5, -1, -4.5], [0.5, -8, 0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("skeleton"), pos } })),
         ...([[-2.5, -8, 2.5], [2.5, -8, 0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("zombie"), pos } })),

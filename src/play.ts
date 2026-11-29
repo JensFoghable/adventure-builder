@@ -580,6 +580,9 @@ function playCue(id: string, volume: number, pitch: number) {
     const ctx = audio, t = ctx.currentTime;
     const tones: [number, number, OscillatorType][] =
       id.includes("levelup") ? [[523, 0, "triangle"], [659, 0.09, "triangle"], [784, 0.18, "triangle"], [1047, 0.27, "triangle"]]
+      : id.includes("explode") ? [[60, 0, "sawtooth"], [45, 0.04, "square"], [35, 0.1, "sawtooth"]]
+      : id.includes("pling") ? [[1319, 0, "sine"]]
+      : id.includes("creeper") ? [[2200, 0, "sawtooth"], [1800, 0.1, "sawtooth"]]
       : id.includes("zombie") ? [[110, 0, "sawtooth"], [92, 0.25, "sawtooth"]]
       : id.includes("iron_door") ? [[180, 0, "square"], [140, 0.08, "square"]]
       : [[90, 0, "square"], [70, 0.05, "sawtooth"]];
