@@ -83,7 +83,7 @@ def load(path):
     plate = adv["plate"]
     W, D = plate["ring"]
     hx, hz = plate["opening"]
-    if (W, D) not in ((12, 12), (16, 16)) or hx < 2 or hz < 2 or hx > W - 4 or hz > D - 4 or hx % 2 or hz % 2:
+    if (W, D) not in ((12, 12), (16, 16), (20, 20)) or hx < 2 or hz < 2 or hx > W - 4 or hz > D - 4 or hx % 2 or hz % 2:
         raise Fail(f"plate {W}x{D} with a {hx}x{hz} hole is not a size this tool builds")
     if not (4 <= plate["depth"] <= 20 and 1 <= plate["height"] <= 20):
         raise Fail("depth or height out of range")

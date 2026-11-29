@@ -14,6 +14,7 @@ export const PRESETS: PlatePreset[] = [
   { id: "small", label: "Small", ring: [12, 12], opening: [4, 4], note: "12×12 plate with a 4×4 hole. Like 118 of the original adventures." },
   { id: "wide", label: "Wide hole", ring: [12, 12], opening: [8, 8], note: "12×12 plate with an 8×8 hole." },
   { id: "large", label: "Large", ring: [16, 16], opening: [8, 8], note: "16×16 plate with an 8×8 hole. Like 29 originals, mostly rare and epic." },
+  { id: "huge", label: "Huge", ring: [20, 20], opening: [12, 12], note: "20×20 plate with a 12×12 hole, for legendary adventures. Bigger than any original; not proven on phones yet." },
 ];
 
 export interface GroundTheme {
@@ -68,6 +69,7 @@ export const SOUNDS: { id: string; label: string }[] = [
   { id: "minecraft:block.piston.extend", label: "Piston" },
   { id: "minecraft:block.iron_door.open", label: "Iron door" },
   { id: "minecraft:block.stone.break", label: "Stone breaking" },
+  { id: "minecraft:block.glass.break", label: "Glass breaking" },
   { id: "minecraft:entity.player.levelup", label: "Level up" },
   { id: "minecraft:entity.zombie.ambient", label: "Zombie groan" },
 ];
