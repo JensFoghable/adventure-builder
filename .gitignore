@@ -6,3 +6,5 @@ tools/__pycache__
 __pycache__
 .impeccable
 tools/logs
+server/data
+logs

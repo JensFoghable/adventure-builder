@@ -6,6 +6,7 @@ import { leverCellar } from "./examples";
 import { emberdeepKeep } from "./showcase";
 import { ICON, GLYPH, chestArt, mark, mobFace } from "./icons";
 import { facingFromDir, placements } from "./place";
+import { checkFile } from "./file";
 import { Playtest } from "./play";
 import { toDefinition, validate } from "./rules";
 import { Stage, cellBox, raycast, solidForPick } from "./stage";
@@ -212,6 +213,7 @@ function load(a: Adventure, w?: World) {
 }
 
 function commit() {
+  if (sendState.kind === "ok" || sendState.kind === "error") sendState = { kind: "idle", text: "" };
   undo.push(lastState);
   if (undo.length > 120) undo.shift();
   redo.length = 0;
@@ -587,6 +589,27 @@ function ruleEditor(): string {
   </div>`;
 }
 
+const SUBMIT_URL = ((import.meta.env.VITE_SUBMIT_URL as string | undefined) ?? "").trim();
+let sendState: { kind: "idle" | "sending" | "ok" | "error"; text: string } = { kind: "idle", text: "" };
+
+async function sendToEarthforge() {
+  const issues = validate(adv, world).filter((i) => i.level === "error");
+  if (issues.length) { toast(issues[0].text); return; }
+  if (!adv.meta.license) { toast("Tick the sharing box first"); return; }
+  sendState = { kind: "sending", text: "" };
+  renderPanel();
+  try {
+    const res = await fetch(SUBMIT_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: snapshot() });
+    const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+    if (res.ok) sendState = { kind: "ok", text: `Sent. The team will look at it. Your reference is ${data.id ?? "unknown"}.` };
+    else if (res.status === 429) sendState = { kind: "error", text: "You have sent a few already. Try again in a while, or save the file and share it in Discord." };
+    else sendState = { kind: "error", text: data.error ? `The server said: ${data.error}` : `The server answered ${res.status}. Save the file and send it in Discord instead.` };
+  } catch {
+    sendState = { kind: "error", text: "Could not reach Earthforge. Check your connection and try again, or save the file and send it in Discord." };
+  }
+  if (tab === "check") renderPanel();
+}
+
 function checkPanel(): string {
   const issues = validate(adv, world);
   const errors = issues.filter((i) => i.level === "error");
@@ -602,7 +625,9 @@ function checkPanel(): string {
     <ol class="steps sendsteps">
       <li><div><b>Play it once</b><span class="muted">Levers, buttons, plates, lamps and doors work here. The final test happens on our server.</span><button type="button" id="go-test2" class="primary">${ICON.play}Test it</button></div></li>
       <li><div><b>Share it</b><label class="check"><input type="checkbox" id="consent" ${adv.meta.license ? "checked" : ""}><span>I built this myself and share it under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, so Earthforge and others may use and change it with credit.</span></label></div></li>
-      <li><div><b>Save and send</b><span class="muted">Send the file in our Discord. Upload from here is coming.</span><button type="button" id="export2" ${errors.length || !adv.meta.license ? "disabled" : ""}>${ICON.save}Save adventure file</button></div></li>
+      <li><div><b>${SUBMIT_URL ? "Send it" : "Save and send"}</b><span class="muted">${SUBMIT_URL ? "Send it straight to the Earthforge team, or save the file and keep it." : "Send the file in our Discord. Upload from here is coming."}</span>
+        <div class="row">${SUBMIT_URL ? `<button type="button" id="send" class="primary" ${errors.length || !adv.meta.license || sendState.kind === "sending" ? "disabled" : ""}>${ICON.save}${sendState.kind === "sending" ? "Sending..." : "Send to Earthforge"}</button>` : ""}<button type="button" id="export2" ${errors.length || !adv.meta.license ? "disabled" : ""}>${ICON.save}Save adventure file</button></div>
+        ${sendState.kind !== "idle" && sendState.kind !== "sending" ? `<p class="send-state ${sendState.kind}" role="status">${esc(sendState.text)}</p>` : ""}</div></li>
     </ol>
   </section>
   <details><summary>What the server gets</summary><pre class="code">${esc(JSON.stringify(toDefinition(adv, "&lt;template id&gt;", 0), null, 2))}</pre><p class="muted">Heights are shown from the ground (0). Our tool adds the plate's real height.</p></details>`;
@@ -617,6 +642,7 @@ function wirePanel() {
   on("input[name=f-rarity]", "change", (e) => { adv.meta.rarity = (e.target as HTMLInputElement).value as Rarity; renderTitle(); commit(); renderPanel(); });
   on("#go-test, #go-test2", "click", () => startTest());
   on("#export2", "click", () => exportFile(true));
+  on("#send", "click", () => sendToEarthforge());
   on("#consent", "change", (e) => { if ((e.target as HTMLInputElement).checked) adv.meta.license = "CC-BY-SA-4.0"; else delete adv.meta.license; commit(); renderPanel(); });
   on("#place-chest", "click", () => setTool("chest"));
   on("#remove-chest", "click", () => { adv.chest = null; adv.rules.forEach((r) => (r.then = r.then.filter((a) => !("chest" in a)))); commit(); renderPanel(); });
@@ -1071,19 +1097,6 @@ function exportFile(forSending = false) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast("Saved");
-}
-
-function checkFile(a: Adventure) {
-  if (a?.format !== "earthforge-adventure" || a.version !== 1) throw new Error("not an adventure file");
-  const preset = PRESETS.find((p) => p.ring[0] === a.plate?.ring?.[0] && p.ring[1] === a.plate.ring[1] && p.opening[0] === a.plate.opening?.[0] && p.opening[1] === a.plate.opening[1]);
-  if (!preset) throw new Error("unknown plate size");
-  if (!Number.isInteger(a.plate.depth) || a.plate.depth < 4 || a.plate.depth > 24 || !Number.isInteger(a.plate.height) || a.plate.height < 1 || a.plate.height > 24) throw new Error("plate depth or height out of range");
-  for (const s of a.blocks?.palette ?? []) if (s !== AIR && !BLOCKS.has(parseState(s).name)) throw new Error(`unknown block ${s}`);
-  if (!Array.isArray(a.blocks?.cells) || a.blocks.cells.length > 40000) throw new Error("bad block list");
-  if (!Array.isArray(a.mobs) || a.mobs.length > 64 || a.mobs.some((m) => !MOBS.some((x) => x.id === m.id))) throw new Error("unknown or too many mobs");
-  if (!Array.isArray(a.rules) || !Array.isArray(a.start)) throw new Error("bad triggers");
-  a.meta.name = String(a.meta?.name ?? "").slice(0, 48);
-  a.meta.author = String(a.meta?.author ?? "").slice(0, 40);
 }
 
 function showStart(canClose: boolean) {

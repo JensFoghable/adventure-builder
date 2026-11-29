@@ -17,6 +17,13 @@ npm run build    # static site in dist/
 - In test mode you can walk, mine, place, fight, use levers, buttons, plates and doors, and see the redstone light lamps. Water does not flow, and the redstone is simplified.
 - All textures are drawn by the page. Nothing in it comes from Mojang.
 
+## Sending and review
+
+- Set `VITE_SUBMIT_URL` (for example `https://host/api/submissions`) when building the editor to show a Send to Earthforge button on the Send tab. Without it the button is hidden and only Save is offered.
+- `admin.html` is the review page: sign in with the admin token (kept in sessionStorage only), filter by rarity and status, view and test each submission, then approve it in any rarity or reject it with a note. Set `VITE_ADMIN_API` to preset the server address.
+- The submission server and its settings are described in `server/README.md`. Run it with `ADMIN_TOKEN=... npm run server`, and the tests with `npm run test:server`.
+- `tools/pull_approved.py` downloads approved submissions to the machine with the converter and converts them.
+
 ## Coordinates
 
 x and z are centred on the plate. y = 0 is the ground layer; building starts at y = 1, and bedrock is at y = -depth. The exporter adds the plate's real height offset.
