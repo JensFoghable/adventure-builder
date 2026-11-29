@@ -156,7 +156,6 @@ const MOB_LIST: [string, boolean, string, [number, number, number]][] = [
   ["skeleton", true, "#d8d8d0", [0.6, 1.95, 0.6]],
   ["spider", true, "#3a3330", [1.4, 0.9, 1.4]],
   ["creeper", true, "#4fb04a", [0.6, 1.7, 0.6]],
-  ["witch", true, "#5a3a6a", [0.6, 1.95, 0.6]],
   ["pig", false, "#f0a0a0", [0.9, 0.9, 0.9]],
   ["cow", false, "#5a4030", [0.9, 1.4, 0.9]],
   ["mooshroom", false, "#b8302a", [0.9, 1.4, 0.9]],

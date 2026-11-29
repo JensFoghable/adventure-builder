@@ -1,4 +1,4 @@
-import { CARRIER, MOBS, info } from "./blocks";
+import { CARRIER, MOBS, info, mobInfo } from "./blocks";
 import { matches, prettyName } from "./state";
 import { Action, Adventure, AIR, CAVE_AIR, CellTest, Rule, SOUNDS, Vec3, World } from "./world";
 
@@ -84,11 +84,19 @@ export function validate(adv: Adventure, world: World): Issue[] {
     if (r.when.mobsCleared && !adv.mobs.some((m) => MOBS.find((x) => x.id === m.id)?.hostile) && !r.then.concat(adv.start).some((a) => "summon" in a)) out.push({ level: "warn", text: `Rule "${r.id}" waits for hostile mobs, but there are none. On the server it fires after about a minute.` });
   }
   if (adv.mobs.length > 64) out.push({ level: "error", text: "At most 64 mobs and animals." });
-  for (const m of adv.mobs) {
-    const [x, y, z] = m.pos.map(Math.floor);
-    const s = world.get(x, y, z);
-    if (s !== AIR && info(s)?.solid) out.push({ level: "error", text: `${prettyName(m.id)} at ${m.pos.map((v) => v.toFixed(1)).join(" ")} is inside a block.` });
-  }
+  const blocked = (id: string, p: Vec3): boolean => {
+    const [w, h, d] = mobInfo(id).size;
+    const e = 0.01;
+    for (let x = Math.floor(p[0] - w / 2 + e); x <= Math.floor(p[0] + w / 2 - e); x++)
+      for (let y = Math.floor(p[1] + e); y <= Math.floor(p[1] + h - e); y++)
+        for (let z = Math.floor(p[2] - d / 2 + e); z <= Math.floor(p[2] + d / 2 - e); z++) {
+          const s = world.get(x, y, z);
+          if (s !== AIR && info(s)?.solid) return true;
+        }
+    return false;
+  };
+  for (const m of adv.mobs) if (blocked(m.id, m.pos)) out.push({ level: "error", text: `${prettyName(m.id)} at ${m.pos.map((v) => v.toFixed(1)).join(" ")} is stuck in a block and would suffocate.` });
+  for (const r of adv.rules) for (const a of r.then) if ("summon" in a && blocked(a.summon.entity, a.summon.pos)) out.push({ level: "warn", text: `Rule "${r.id}" spawns ${prettyName(a.summon.entity).toLowerCase()} where it is stuck in a block (as the plate is now).` });
   return out;
 }
 

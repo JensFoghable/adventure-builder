@@ -205,7 +205,7 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
   adventure.chest = { pos: [cx, cy, cz], cover: mc("gold_block") };
   const mob = (id: string, x: number, y: number, z: number, yaw = 0): MobPlacement => ({ id: mc(id), pos: [x, y, z], yaw });
   const deckMid = (12 + deck) / 2;
-  adventure.mobs = [mob("zombie", -1.5, -8, 1.5, 1), mob("zombie", 2.5, -8, -2.5, 3), mob("spider", -2.5, -8, -2.5)];
+  adventure.mobs = [mob("zombie", -1.5, -8, 1.5, 1), mob("zombie", 2.5, -8, -2.5, 3), mob("spider", -0.5, -8, -0.5)];
   if (deck >= 4) adventure.mobs.push(mob("sheep", deckMid - 0.5, 1, 1.5, 2), mob("sheep", -1.5, 1, deckMid - 0.5, 4), mob("chicken", 1.5, 1, -deckMid + 0.5), mob("chicken", -deckMid + 0.5, 1, -1.5, 1));
   const lever = (p: Vec3) => ({ pos: p, is: mc("lever[powered=true]") });
   const sealCells = EMBERDEEP.seals.map((p) => ({ pos: p, is: AIR }));
@@ -226,7 +226,7 @@ export function emberdeepKeep(ring: 16 | 20 = 20): { adventure: Adventure; world
         { sound: { sound: mc("block.bell.use"), pos: [0, 0, 0], volume: 4 } },
         ...([[-4.5, -1, -4.5], [4.5, -1, -4.5], [-4.5, -1, 4.5], [4.5, -1, 4.5], [-0.5, -1, 4.5], [-4.5, -1, -0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("zombie"), pos } })),
         ...([[3.5, -1, -0.5], [-0.5, -1, -4.5], [0.5, -8, 0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("skeleton"), pos } })),
-        ...([[-2.5, -8, 2.5], [2.5, -8, 0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("witch"), pos } })),
+        ...([[-2.5, -8, 2.5], [2.5, -8, 0.5]] as Vec3[]).map((pos) => ({ summon: { entity: mc("zombie"), pos } })),
       ],
     },
     {
