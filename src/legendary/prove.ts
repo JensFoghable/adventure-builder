@@ -45,6 +45,9 @@ export class Sim {
   chestShown = false;
   readonly buried: boolean;
   private readonly bag = new Map<string, number>();
+  private alive = 0;
+  private seen = false;
+  private samples = 0;
 
   constructor(private readonly level: Level) {
     this.w = level.world.clone();
@@ -54,6 +57,12 @@ export class Sim {
       this.w.set(...chest.pos, CARRIER[level.adventure.meta.rarity]);
       this.chestShown = true;
     } else if (chest && chest.cover) this.w.set(...chest.pos, chest.cover);
+    this.alive = level.adventure.mobs.filter((m) => mobInfo(m.id).hostile).length;
+    this.seen = this.alive > 0;
+  }
+
+  private cleared(): boolean {
+    return this.alive === 0 && (this.seen || this.samples >= 240);
   }
 
   found(): boolean {
@@ -85,6 +94,7 @@ export class Sim {
       else if ("summon" in a) {
         if (!MOBS.some((m) => m.id === a.summon.entity)) this.problems.push(`rule ${rule.id} summons ${a.summon.entity}`);
         if (this.blocked(a.summon.entity, a.summon.pos)) this.problems.push(`rule ${rule.id} summons ${a.summon.entity} into a block at ${a.summon.pos}`);
+        if (mobInfo(a.summon.entity).hostile) { this.alive++; this.seen = true; }
       } else if ("sound" in a) {
         if (!SOUNDS.some((s) => s.id === a.sound.sound)) this.problems.push(`rule ${rule.id} plays ${a.sound.sound}, which phones do not get`);
       } else if ("chest" in a) {
@@ -109,9 +119,15 @@ export class Sim {
   }
 
   sample(): void {
+    this.samples++;
     for (const rule of this.level.adventure.rules) {
       if (this.fired.includes(rule.id)) continue;
-      const b = rule.when.blocks!;
+      const mobs = !rule.when.mobsCleared || this.cleared();
+      const b = rule.when.blocks;
+      if (!b) {
+        if (mobs) { this.run(rule); this.fired.push(rule.id); }
+        continue;
+      }
       const lat = this.latched.get(rule.id) ?? b.cells.map(() => false);
       let matched = 0;
       b.cells.forEach((c, i) => {
@@ -123,7 +139,7 @@ export class Sim {
       if (matched < (b.min ?? b.cells.length)) { this.trueSamples.set(rule.id, 0); continue; }
       const t = (this.trueSamples.get(rule.id) ?? 0) + 1;
       this.trueSamples.set(rule.id, t);
-      if (b.latch || t >= 2) { this.run(rule); this.fired.push(rule.id); }
+      if (mobs && (b.latch || t >= 2)) { this.run(rule); this.fired.push(rule.id); }
     }
   }
 
@@ -145,6 +161,9 @@ export class Sim {
       if (!have) { this.problems.push(`step "${step.note}": placing ${name} without having mined one`); return; }
       this.bag.set(name, have - 1);
       this.w.set(...step.pos, step.block!);
+    } else if (step.act === "kill") {
+      if (!this.alive) this.problems.push(`step "${step.note}": no monster is left to fight`);
+      this.alive = 0;
     } else if (step.act === "cart") {
       if (shortName(s) !== "detector_rail") { this.problems.push(`step "${step.note}": ${step.pos} holds ${s}, not a detector rail`); return; }
       this.w.set(...step.pos, withProps(s, { powered: "true" }));
@@ -254,7 +273,7 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
   say(`cells ${adv.blocks.cells.length}, mobs ${adv.mobs.length}, rules ${adv.rules.length}`);
 
   const quiet = new Sim(level);
-  for (let i = 0; i < 40; i++) quiet.sample();
+  for (let i = 0; i < 260; i++) quiet.sample();
   if (quiet.fired.length) fail(`rules fire in the untouched world: ${quiet.fired}`);
 
   const run = (s: Sim, step: Step): string[] => {
@@ -269,7 +288,7 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
   const sim = new Sim(level);
   sim.settle();
   for (const step of level.solve) {
-    const seen = step.act === "cart" ? { dist: 0, eye: step.pos } : sight(sim.w, step.pos);
+    const seen = step.act === "cart" || step.act === "kill" ? { dist: 0, eye: step.pos } : sight(sim.w, step.pos);
     if (!seen) fail(`solve: cannot see ${step.note} at ${step.pos} from above within ${MAX_REACH}`);
     const got = run(sim, step);
     const want = step.fires ?? [];

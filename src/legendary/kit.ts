@@ -31,7 +31,7 @@ export const ring = (x: number, z: number) => Math.min(x - H0, H1 - x, z - H0, H
 export const inHole = (x: number, z: number) => x >= H0 && x <= H1 && z >= H0 && z <= H1;
 
 export interface Step {
-  act: "pull" | "break" | "cart" | "place";
+  act: "pull" | "break" | "cart" | "place" | "kill";
   block?: string;
   pos: Vec3;
   note: string;

@@ -96,7 +96,7 @@ export function validate(adv: Adventure, world: World): Issue[] {
     if (!r.when.blocks && !r.when.mobsCleared) out.push({ level: "error", text: `Rule "${r.id}" has no condition.` });
     if (!r.then.length) out.push({ level: "error", text: `Rule "${r.id}" does nothing.` });
     if (r.when.blocks && !r.when.blocks.cells.length) out.push({ level: "error", text: `Rule "${r.id}" has no block checks.` });
-    if (r.when.mobsCleared && !adv.mobs.some((m) => MOBS.find((x) => x.id === m.id)?.hostile) && !r.then.concat(adv.start).some((a) => "summon" in a)) out.push({ level: "warn", text: `Rule "${r.id}" waits for hostile mobs, but there are none. On the server it fires after about a minute.` });
+    if (r.when.mobsCleared && !adv.mobs.some((m) => MOBS.find((x) => x.id === m.id)?.hostile) && !adv.rules.flatMap((x) => x.then).concat(adv.start).some((a) => "summon" in a)) out.push({ level: "warn", text: `Rule "${r.id}" waits for hostile mobs, but there are none. On the server it fires after about a minute.` });
   }
   if (adv.mobs.length > 64) out.push({ level: "error", text: "At most 64 mobs and animals." });
   const blocked = (id: string, p: Vec3): boolean => {
