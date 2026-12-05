@@ -9,7 +9,7 @@ export const MIRRORGROVE = {
     { pos: [2, -5, -4] as Vec3, wrong: "pumpkin", right: "melon" },
     { pos: [4, -3, -4] as Vec3, wrong: "birch_log[axis=y]", right: "jungle_log[axis=y]" },
     { pos: [2, -6, 0] as Vec3, wrong: "cobblestone", right: "mossy_cobblestone" },
-    { pos: [1, -6, 4] as Vec3, wrong: "gold_block", right: "glowstone" },
+    { pos: [1, -6, 4] as Vec3, wrong: "white_wool", right: "yellow_wool" },
   ],
   secondRound: [
     { pos: [-5, -4, 3] as Vec3, wrong: "spruce_log[axis=y]" },
@@ -46,14 +46,14 @@ export function mirrorgroveTemple(): Level {
   // West shrine, mirrored onto the east.
   set(-3, -6, 0, mc("mossy_cobblestone")); set(2, -6, 0, mc("mossy_cobblestone"));
   set(-4, -6, -3, mc("stone_bricks")); set(3, -6, -3, mc("stone_bricks"));
-  for (const z of [-5, 4]) both(-2, -6, z, mc("glowstone"));
+  for (const z of [-5, 4]) both(-2, -6, z, mc("yellow_wool"));
   for (const z of [-4, 3]) {
     for (let y = -5; y <= -2; y++) both(-5, y, z, mc("jungle_log[axis=y]"));
     both(-5, -1, z, mc("chiseled_stone_bricks"));
   }
   for (const z of [-1, 0]) {
     both(-5, -5, z, mc("chiseled_stone_bricks"));
-    both(-5, -4, z, mc("gold_block"));
+    both(-5, -4, z, mc("bone_block[axis=y]"));
     both(-4, -5, z, mc("stone_brick_stairs[facing=west,half=bottom]"));
   }
   both(-3, -5, -4, mc("melon"));
@@ -123,7 +123,7 @@ export function mirrorgroveTemple(): Level {
       id: "reflection",
       when: { blocks: { cells: M.firstRound.map((c) => gone(c.pos)) } },
       then: [
-        blocks([...M.firstRound.map((c) => [c.pos, mc(c.right)] as [Vec3, string]), ...M.secondRound.map((c) => [c.pos, mc(c.wrong)] as [Vec3, string]), [M.marker, mc("gold_block")]]),
+        blocks([...M.firstRound.map((c) => [c.pos, mc(c.right)] as [Vec3, string]), ...M.secondRound.map((c) => [c.pos, mc(c.wrong)] as [Vec3, string]), [M.marker, mc("bone_block[axis=x]")]]),
         blocks(topRow.map((p) => [p, CAVE])),
         sound("block.glass.break", [-0.5, -1, -3], 3),
         sound("block.glass.break", [-0.5, -1, 2], 3),
@@ -132,7 +132,7 @@ export function mirrorgroveTemple(): Level {
     },
     {
       id: "original",
-      when: { blocks: { cells: [...M.secondRound.map((c) => gone(c.pos)), holds(M.marker, mc("gold_block"))] } },
+      when: { blocks: { cells: [...M.secondRound.map((c) => gone(c.pos)), holds(M.marker, mc("bone_block[axis=x]"))] } },
       then: [
         blocks(lower.map((p) => [p, CAVE])),
         { chest: {} },

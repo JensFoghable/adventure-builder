@@ -1,6 +1,6 @@
 import { info, mobInfo, MOBS, CARRIER } from "../blocks";
 import { parseState, withProps, shortName } from "../state";
-import { cellHolds, validate } from "../rules";
+import { cellHolds, validate, valuableBlocks } from "../rules";
 import { AIR, CAVE_AIR, Rule, SOUNDS, Vec3, World } from "../world";
 import { Level, Step } from "./kit";
 import allowed from "../allowed.json";
@@ -214,6 +214,8 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
   if (unknown.size) fail("blocks phones do not have: " + [...unknown].join(", "));
   if (leaves) fail(`${leaves} leaves would decay`);
   if (plants) fail(`${plants} plants would pop`);
+  const valuable = valuableBlocks(adv, w);
+  if (valuable.size) fail("valuable blocks players would mine and keep: " + [...valuable].map(([n, c]) => `${c} ${n}`).join(", "));
   for (const r of adv.rules) {
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(r.id)) fail(`rule id ${r.id}`);
     for (const a of r.then) if ("setBlocks" in a && a.setBlocks.cells.length > 512) fail(`rule ${r.id} sets more than 512 cells`);

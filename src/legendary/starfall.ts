@@ -35,12 +35,12 @@ export function starfallObservatory(): Level {
       const along = x === H0 + d || x === H1 - d ? z : x;
       for (let y = -12; y <= 0; y++) {
         if (d === 0) {
-          if (y === 0) set(x, y, z, corner(0) ? mc("gold_block") : mc("polished_diorite"));
-          else if (y === -1) set(x, y, z, mc("lapis_block"));
+          if (y === 0) set(x, y, z, corner(0) ? mc("yellow_wool") : mc("polished_diorite"));
+          else if (y === -1) set(x, y, z, mc("blue_wool"));
           else if (y === -2) set(x, y, z, mc("polished_diorite"));
         } else if (d === 1) {
           if (y >= -2) set(x, y, z, AIR);
-          else if (y === -3) set(x, y, z, corner(1) ? mc("gold_block") : mc("polished_diorite"));
+          else if (y === -3) set(x, y, z, corner(1) ? mc("yellow_wool") : mc("polished_diorite"));
           else if (y === -4) set(x, y, z, mc("chiseled_stone_bricks"));
           else if (y >= -7) set(x, y, z, corner(1) || along === -3 || along === 2 ? mc("polished_diorite") : mc("blue_wool"));
           else if (y === -8) set(x, y, z, mc("polished_diorite"));
@@ -48,36 +48,37 @@ export function starfallObservatory(): Level {
           if (y >= -2) set(x, y, z, AIR);
           else if (y === -3) set(x, y, z, mc("glass"));
           else if (y >= -7) set(x, y, z, AIR);
-          else if (y === -8) set(x, y, z, mc("polished_diorite"));
+          else if (y === -8) set(x, y, z, corner(2) ? mc("yellow_wool") : mc("blue_wool"));
           else if (y === -9) set(x, y, z, mc("chiseled_stone_bricks"));
-          else if (y === -10) set(x, y, z, mc("lapis_block"));
+          else if (y === -10) set(x, y, z, mc("blue_wool"));
         } else {
           if (y > -10) set(x, y, z, AIR);
           else if (y === -10) {
             const c = Math.floor((x + 3) / 2), r = Math.floor((z + 3) / 2);
-            set(x, y, z, LIT.some(([a, b]) => a === c && b === r) ? mc("glowstone") : mc("black_concrete"));
+            set(x, y, z, LIT.some(([a, b]) => a === c && b === r) ? mc("white_wool") : mc("black_concrete"));
           }
         }
       }
     }
-  // Lapis pillars with gold caps in the four gallery corners.
+  // Blue pillars with pale caps in the four gallery corners; the caps light up when the orrery is solved.
   for (const [x, z] of [[-4, -4], [3, -4], [-4, 3], [3, 3]]) {
-    for (let y = -7; y <= -5; y++) set(x, y, z, mc("lapis_block"));
-    set(x, -4, z, mc("gold_block"));
+    for (let y = -7; y <= -5; y++) set(x, y, z, mc("blue_wool"));
+    set(x, -4, z, mc("white_concrete"));
   }
-  // The six planet gems on gold sockets, and the chest plinth.
+  // The six planet gems on white sockets, and the chest plinth.
   for (const [name, p] of Object.entries(S.gems)) {
-    set(p[0], -8, p[2], mc("gold_block"));
+    set(p[0], -8, p[2], mc("white_concrete"));
     set(p[0], p[1], p[2], mc(GEM_BLOCK[name]));
   }
-  set(S.chest[0], -8, S.chest[2], mc("gold_block"));
+  set(S.chest[0], -8, S.chest[2], mc("white_concrete"));
   set(S.chest[0], S.chest[1], S.chest[2], AIR);
 
   // ---------- The star console on the north deck ----------
   for (let x = -3; x <= 1; x++)
     for (let z = -10; z <= -6; z++) {
       const border = x === -3 || x === 1 || z === -10 || z === -6;
-      set(x, 1, z, border ? ((x + z) & 1 ? mc("gold_block") : mc("polished_diorite")) : mc("black_concrete"));
+      const cornerCell = (x === -3 || x === 1) && (z === -10 || z === -6);
+      set(x, 1, z, cornerCell ? mc("yellow_wool") : border ? mc("blue_wool") : mc("black_concrete"));
     }
   for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) set(...S.lever(c, r), mc("lever[face=floor,facing=south,powered=false]"));
   for (const x of [-4, 2]) { set(x, 1, -10, mc("polished_diorite_slab[type=bottom]")); set(x, 1, -6, mc("polished_diorite_slab[type=bottom]")); }
@@ -92,23 +93,23 @@ export function starfallObservatory(): Level {
       for (let y = 3; y <= 9; y++) {
         if (!edge || cornerCell) continue;
         const win = y === 6 || y === 7;
-        set(x, y, z, y === 5 || y === 9 ? mc("lapis_block") : win && (x === TX0 + 1 || z === TZ1 - 1) ? mc("glass") : mc("white_concrete"));
+        set(x, y, z, y === 5 || y === 9 ? mc("blue_wool") : win && (x === TX0 + 1 || z === TZ1 - 1) ? mc("glass") : mc("white_concrete"));
       }
       if (cornerCell) for (let y = 3; y <= 9; y++) set(x, y, z, y % 2 ? mc("polished_diorite") : mc("chiseled_stone_bricks"));
-      set(x, 10, z, cornerCell ? mc("gold_block") : mc("polished_diorite"));
+      set(x, 10, z, cornerCell ? mc("yellow_wool") : mc("polished_diorite"));
       if (edge && !cornerCell) set(x, 11, z, mc("white_concrete"));
     }
   for (let x = TX0 + 1; x <= TX1 - 1; x++) for (let z = TZ0 + 1; z <= TZ1 - 1; z++) set(x, 12, z, mc("white_concrete"));
   set(7, 13, -8, mc("black_concrete"));
   set(6, 14, -7, mc("black_concrete"));
-  set(5, 15, -6, mc("gold_block"));
+  set(5, 15, -6, mc("yellow_wool"));
   for (const [x, z] of [[TX0, TZ0], [TX1, TZ0], [TX0, TZ1], [TX1, TZ1]]) set(x, 11, z, mc("polished_diorite_slab[type=bottom]"));
 
   // ---------- The armillary sphere, south-west ----------
   const AX = -8, AY = 5, AZ = 7;
   const ringCells: [number, number][] = [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 2], [-1, 2], [1, -2], [-1, -2], [2, 1], [-2, 1], [2, -1], [-2, -1]];
-  for (const [a, b] of ringCells) { set(AX + a, AY + b, AZ, mc("gold_block")); set(AX, AY + b, AZ + a, mc("gold_block")); }
-  set(AX, AY, AZ, mc("lapis_block"));
+  for (const [a, b] of ringCells) { set(AX + a, AY + b, AZ, mc("yellow_wool")); set(AX, AY + b, AZ + a, mc("yellow_wool")); }
+  set(AX, AY, AZ, mc("blue_wool"));
   for (let y = 1; y <= 2; y++) set(AX, y, AZ, y === 1 ? mc("chiseled_stone_bricks") : mc("polished_diorite"));
   for (const [x, z] of [[AX - 1, AZ], [AX + 1, AZ], [AX, AZ - 1], [AX, AZ + 1]]) set(x, 1, z, mc("polished_diorite_slab[type=bottom]"));
 
@@ -116,11 +117,11 @@ export function starfallObservatory(): Level {
   const GX = 7, GZ = 7;
   set(GX, 1, GZ, mc("chiseled_stone_bricks"));
   set(GX, 2, GZ, mc("polished_diorite"));
-  for (const [dx, dy, dz] of [[0, 3, 0], [1, 3, 0], [-1, 3, 0], [0, 3, 1], [0, 3, -1], [0, 4, 0]]) set(GX + dx, dy, GZ + dz, mc("lapis_block"));
-  for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) set(GX + dx, 3, GZ + dz, mc("gold_block"));
+  for (const [dx, dy, dz] of [[0, 3, 0], [1, 3, 0], [-1, 3, 0], [0, 3, 1], [0, 3, -1], [0, 4, 0]]) set(GX + dx, dy, GZ + dz, mc("blue_wool"));
+  for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) set(GX + dx, 3, GZ + dz, mc("yellow_wool"));
   for (const [x, z] of [[-9, -9], [-9, -2], [-9, 1], [8, -2], [8, 1], [-2, 8], [1, 8]]) {
     for (let y = 1; y <= 2; y++) set(x, y, z, mc("spruce_fence"));
-    set(x, 3, z, mc("glowstone"));
+    set(x, 3, z, mc("yellow_wool"));
   }
 
   // ---------- Chest, mobs and triggers ----------
@@ -148,7 +149,7 @@ export function starfallObservatory(): Level {
       when: { blocks: { cells: [...right.map(on), ...wrong.map(off)] } },
       then: [
         blocks(lens.map((p) => [p, CAVE])),
-        blocks([...reveal, ...LIT.map(([c, r]) => [S.socket(c, r), mc("glowstone")] as [Vec3, string]), [S.marker, mc("gold_block")]]),
+        blocks([...reveal, ...LIT.map(([c, r]) => [S.socket(c, r), mc("white_wool")] as [Vec3, string]), [S.marker, mc("bone_block")]]),
         sound("block.piston.extend", [-0.5, -3, -0.5], 2),
         ...([[-3, -3], [3, -3], [-3, 3], [3, 3]] as [number, number][]).map(([x, zz]) => sound("block.glass.break", [x, -3, zz], 2)),
         sound("block.note_block.pling", [-0.5, 2, -7.5], 2),
@@ -181,12 +182,12 @@ export function starfallObservatory(): Level {
     },
     {
       id: "orrery",
-      when: { blocks: { cells: [...RIGHT.map((n) => gone(S.gems[n])), holds(S.marker, mc("gold_block"))] } },
+      when: { blocks: { cells: [...RIGHT.map((n) => gone(S.gems[n])), holds(S.marker, mc("bone_block"))] } },
       then: [
         { chest: {} },
         sound("entity.player.levelup", [S.chest[0] + 0.5, -6.5, S.chest[2] + 0.5], 2),
         sound("block.note_block.pling", [-0.5, -6, -0.5], 2),
-        blocks(([[-4, -4], [3, -4], [-4, 3], [3, 3]] as [number, number][]).map(([x, zz]) => [[x, -4, zz] as Vec3, mc("glowstone")])),
+        blocks(([[-4, -4], [3, -4], [-4, 3], [3, 3]] as [number, number][]).map(([x, zz]) => [[x, -4, zz] as Vec3, mc("yellow_wool")])),
       ],
     },
   ];

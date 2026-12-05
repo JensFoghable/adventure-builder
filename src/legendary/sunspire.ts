@@ -36,11 +36,11 @@ export function sunspire(): Level {
       for (let y = -13; y <= 0; y++) {
         if (y > top) { set(x, y, z, AIR); continue; }
         if (d >= 4) {
-          if (y === top) set(x, y, z, d === 5 ? mc("glowstone") : (x + z) & 1 ? mc("gold_block") : mc("chiseled_sandstone"));
+          if (y === top) set(x, y, z, d === 5 ? mc("yellow_wool") : (x + z) & 1 ? mc("orange_wool") : mc("chiseled_sandstone"));
           else if (y >= top - 2) set(x, y, z, mc("cut_sandstone"));
           continue;
         }
-        if (y === top) set(x, y, z, cornerOf(d) ? mc("gold_block") : d === 0 ? mc("cut_sandstone") : mc("smooth_sandstone"));
+        if (y === top) set(x, y, z, cornerOf(d) ? mc("chiseled_red_sandstone") : d === 0 ? mc("cut_sandstone") : mc("smooth_sandstone"));
         else if (y === top - 1) set(x, y, z, cornerOf(d) ? mc("chiseled_sandstone") : (along & 1) === 0 ? mc("chiseled_sandstone") : mc("cut_sandstone"));
         else if (y >= -12) set(x, y, z, mc("sandstone"));
       }
@@ -65,23 +65,23 @@ export function sunspire(): Level {
         let s: string;
         if (BANDS[y]) s = mc(BANDS[y]);
         else if (y === 1) s = mc("chiseled_sandstone");
-        else if (y === 6 || y === 14) s = mc("gold_block");
+        else if (y === 6 || y === 14) s = mc("chiseled_red_sandstone");
         else if (y <= 5) s = cornerCell ? mc("smooth_sandstone") : mc("cut_sandstone");
         else s = cornerCell ? mc("chiseled_sandstone") : mc("smooth_sandstone");
         set(x, y, z, s);
       }
     }
   for (let x = TX0 + 1; x <= TX1 - 1; x++) for (let z = TZ0 + 1; z <= TZ1 - 1; z++) set(x, 15, z, mc("cut_sandstone"));
-  set(7, 16, -9, mc("gold_block"));
-  set(8, 16, -8, mc("gold_block"));
-  set(7, 16, -8, mc("gold_block"));
-  set(8, 16, -9, mc("gold_block"));
+  set(7, 16, -9, mc("orange_wool"));
+  set(8, 16, -8, mc("orange_wool"));
+  set(7, 16, -8, mc("orange_wool"));
+  set(8, 16, -9, mc("orange_wool"));
   for (const [x, z] of [[TX0, TZ0], [TX1, TZ0], [TX0, TZ1], [TX1, TZ1]]) set(x, 15, z, mc("sandstone_wall"));
 
   // ---------- Obelisks along the deck, like rays of the sun ----------
   for (const [x, z] of [[-3, 9], [2, 9], [-10, -3], [-10, 2], [9, -3], [9, 2], [-3, -10], [2, -10]]) {
     for (let y = 1; y <= 3; y++) set(x, y, z, y === 1 ? mc("chiseled_sandstone") : mc("smooth_sandstone"));
-    set(x, 4, z, mc("gold_block"));
+    set(x, 4, z, mc("orange_wool"));
   }
 
   // ---------- Two palms ----------
@@ -107,7 +107,7 @@ export function sunspire(): Level {
   set(-9, 1, 7, mc("cauldron"));
   set(-8, 1, 7, mc("flower_pot"));
   // ---------- Chest, mobs and triggers ----------
-  adventure.chest = { pos: S.chest, cover: mc("gold_block") };
+  adventure.chest = { pos: S.chest, cover: mc("chiseled_red_sandstone") };
   adventure.mobs = [mob("zombie", -1.5, -7, -1.5, 1), mob("zombie", 1.5, -7, 1.5, 3), mob("skeleton", -3.5, -3, -0.5, 1), mob("rabbit", -7.5, 1, 4.5), mob("rabbit", 6.5, 1, 3.5), mob("llama", -5.5, 1, 7.5, 2)];
 
   const deck: Vec3[] = [[-6.5, 1, -8.5], [3.5, 1, -8.5], [-8.5, 1, -4.5], [7.5, 1, 3.5], [-4.5, 1, 7.5], [4.5, 1, 7.5], [-8.5, 1, 4.5], [7.5, 1, -4.5], [-0.5, 1, 8.5], [-0.5, 1, -8.5]];
@@ -115,7 +115,7 @@ export function sunspire(): Level {
   let zi = 0;
   const z = () => summon("zombie", deck[zi++ % deck.length]);
   const sk = (i: number) => summon("skeleton", terrace[i % terrace.length]);
-  const glow = (name: string): Action => blocks(GLOW[name].map((p) => [p, mc("glowstone")]));
+  const glow = (name: string): Action => blocks(GLOW[name].map((p) => [p, mc("yellow_wool")]));
   const chime = (p: Vec3) => sound("block.note_block.pling", [p[0] + 0.5, p[1] + 1, p[2] + 0.5], 3);
 
   const steps: Rule[] = [
@@ -128,7 +128,7 @@ export function sunspire(): Level {
       then: [
         { chest: {} },
         glow("green"),
-        blocks([[[7, 16, -9], mc("glowstone")], [[8, 16, -8], mc("glowstone")], [[7, 16, -8], mc("glowstone")], [[8, 16, -9], mc("glowstone")]]),
+        blocks([[[7, 16, -9], mc("yellow_wool")], [[8, 16, -8], mc("yellow_wool")], [[7, 16, -8], mc("yellow_wool")], [[8, 16, -9], mc("yellow_wool")]]),
         sound("entity.player.levelup", [0.5, -6.5, 0.5], 3),
         sound("block.note_block.pling", [7.5, 15, -8.5], 3),
       ],

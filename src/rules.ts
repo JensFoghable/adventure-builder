@@ -1,5 +1,5 @@
 import { CARRIER, MOBS, info, mobInfo } from "./blocks";
-import { matches, prettyName } from "./state";
+import { matches, parseState, prettyName } from "./state";
 import { Action, Adventure, AIR, CAVE_AIR, CellTest, Rule, SOUNDS, Vec3, World } from "./world";
 
 export function describeWhen(rule: Rule): string {
@@ -56,6 +56,21 @@ export interface Issue {
   text: string;
 }
 
+export const VALUABLE = /^minecraft:((gold|iron|diamond|emerald|lapis|redstone|coal|copper|netherite)_block|raw_[a-z]+_block|[a-z_]*_ore|glowstone|redstone_lamp|iron_(door|trapdoor|bars))$/;
+const STORAGE = /_block$/;
+
+export function valuableBlocks(adv: Adventure, world: World): Map<string, number> {
+  const count = new Map<string, number>();
+  const add = (state: string) => {
+    const name = parseState(state).name;
+    if (VALUABLE.test(name)) count.set(name, (count.get(name) ?? 0) + 1);
+  };
+  world.forEach((_x, _y, _z, s) => add(s));
+  for (const r of adv.rules) for (const a of r.then) if ("setBlocks" in a) for (const c of a.setBlocks.cells) add(c.block);
+  if (adv.chest?.cover) add(adv.chest.cover);
+  return count;
+}
+
 export function validate(adv: Adventure, world: World): Issue[] {
   const out: Issue[] = [];
   if (!adv.meta.name.trim()) out.push({ level: "error", text: "Give the adventure a name." });
@@ -97,6 +112,12 @@ export function validate(adv: Adventure, world: World): Issue[] {
   };
   for (const m of adv.mobs) if (blocked(m.id, m.pos)) out.push({ level: "error", text: `${prettyName(m.id)} at ${m.pos.map((v) => v.toFixed(1)).join(" ")} is stuck in a block and would suffocate.` });
   for (const r of adv.rules) for (const a of r.then) if ("summon" in a && blocked(a.summon.entity, a.summon.pos)) out.push({ level: "warn", text: `Rule "${r.id}" spawns ${prettyName(a.summon.entity).toLowerCase()} where it is stuck in a block (as the plate is now).` });
+  const valuable = valuableBlocks(adv, world);
+  const total = [...valuable.values()].reduce((a, b) => a + b, 0);
+  if ([...valuable.keys()].some((n) => STORAGE.test(n)) || total > 12) {
+    const list = [...valuable].map(([n, c]) => `${c} ${prettyName(n).toLowerCase()}`).join(", ");
+    out.push({ level: "warn", text: `Players keep everything they mine, and this adventure gives away valuable blocks: ${list}. Build with wool, concrete or stone, and keep ores and gold to a few.` });
+  }
   return out;
 }
 
