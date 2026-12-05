@@ -4,6 +4,7 @@ import { sunspire } from "./sunspire";
 import { mirrorgroveTemple } from "./mirrorgrove";
 import { switchbackMine } from "./switchback";
 import { prospectorsClaim } from "./prospector";
+import { brokenLine } from "./brokenline";
 
 export const LEGENDARY: { id: string; label: string; make: () => Level }[] = [
   { id: "starfall", label: "Starfall Observatory", make: starfallObservatory },
@@ -11,4 +12,5 @@ export const LEGENDARY: { id: string; label: string; make: () => Level }[] = [
   { id: "mirrorgrove", label: "Mirrorgrove Temple", make: mirrorgroveTemple },
   { id: "switchback", label: "The Switchback Mine", make: switchbackMine },
   { id: "prospector", label: "The Prospector's Claim", make: prospectorsClaim },
+  { id: "brokenline", label: "The Broken Line", make: brokenLine },
 ];

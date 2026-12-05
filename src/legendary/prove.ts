@@ -44,6 +44,7 @@ export class Sim {
   private readonly latched = new Map<string, boolean[]>();
   chestShown = false;
   readonly buried: boolean;
+  private readonly bag = new Map<string, number>();
 
   constructor(private readonly level: Level) {
     this.w = level.world.clone();
@@ -137,11 +138,20 @@ export class Sim {
     if (step.act === "pull") {
       if (shortName(s) !== "lever") { this.problems.push(`step "${step.note}": ${step.pos} holds ${s}, not a lever`); return; }
       this.w.set(...step.pos, withProps(s, { powered: parseState(s).props.powered === "true" ? "false" : "true" }));
+    } else if (step.act === "place") {
+      const name = parseState(step.block ?? "").name;
+      if (s !== AIR) { this.problems.push(`step "${step.note}": ${step.pos} holds ${s}, nothing can be placed there`); return; }
+      const have = this.bag.get(name) ?? 0;
+      if (!have) { this.problems.push(`step "${step.note}": placing ${name} without having mined one`); return; }
+      this.bag.set(name, have - 1);
+      this.w.set(...step.pos, step.block!);
     } else if (step.act === "cart") {
       if (shortName(s) !== "detector_rail") { this.problems.push(`step "${step.note}": ${step.pos} holds ${s}, not a detector rail`); return; }
       this.w.set(...step.pos, withProps(s, { powered: "true" }));
     } else {
       if (s === AIR || s === "deck") { this.problems.push(`step "${step.note}": nothing to break at ${step.pos}`); return; }
+      const name = parseState(s).name;
+      this.bag.set(name, (this.bag.get(name) ?? 0) + 1);
       this.w.set(...step.pos, AIR);
       this.pop();
     }

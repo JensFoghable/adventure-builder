@@ -67,6 +67,9 @@ export function switchbackMine(): Level {
   for (let x = -6; x <= -4; x++) { set(x, 3, -2, mc("spruce_log[axis=x]")); set(x, 3, 2, mc("spruce_log[axis=x]")); }
   for (let z = -1; z <= 1; z++) { set(-6, 3, z, mc("spruce_log[axis=z]")); set(-4, 3, z, mc("spruce_log[axis=z]")); }
 
+  // A railing round the cutting, so nothing on the meadow falls onto the cart.
+  for (const [x, z] of [[-5, -2], [-5, 2], [-4, -1], [-4, 0], [-4, 1], [-7, -1], [-7, 0], [-7, 1]] as [number, number][]) set(x, 1, z, mc("spruce_fence"));
+
   // Rock pillars holding up the roof, with torches.
   for (const [x, z] of PILLARS) {
     for (let y = TY; y <= -2; y++) set(x, y, z, y === -2 ? mc("spruce_planks") : hash3(x, y, z, 3) < 0.4 ? mc("mossy_cobblestone") : mc("cobblestone"));
@@ -168,8 +171,7 @@ export function switchbackMine(): Level {
   adventure.chest = { pos: S.chest, cover: mc("chiseled_stone_bricks") };
   adventure.mobs = [
     { id: mc("minecart"), pos: [-5.5, TY, 0.5], yaw: 0 },
-    mob("zombie", 3.5, TY, -0.5, 1), mob("skeleton", 2.5, TY, 1.5, 3), mob("zombie", -2.5, TY, 5.5, 2),
-    mob("chicken", -8.5, 1, 6.5), mob("chicken", 7.5, 1, 4.5),
+    mob("zombie", 2.5, 1, -1.5, 1), mob("skeleton", -2.5, 1, -2.5, 3),
   ];
 
   // ---------- Triggers ----------
@@ -188,9 +190,9 @@ export function switchbackMine(): Level {
       when: { blocks: { cells: [{ pos: S.vault, is: mc("detector_rail[powered=true]") }] } },
       then: [{ chest: {} }, sound("entity.player.levelup", [-4.5, TY + 1, -3.5], 3), sound("block.note_block.pling", [-4.5, TY + 1, -3.5], 3)],
     },
-    wrong("den", S.den, ENDS.den, [["zombie", [3.5, TY, -4.5]], ["zombie", [2.5, TY, -4.5]], ["zombie", [4.5, TY, -1.5]]]),
-    wrong("rockfall", S.rockfall, ENDS.rockfall, [["skeleton", [-4.5, TY, 4.5]], ["skeleton", [-3.5, TY, 1.5]], ["zombie", [-2.5, TY, 4.5]]]),
-    wrong("nest", S.nest, ENDS.nest, [["zombie", [4.5, TY, 4.5]], ["skeleton", [1.5, TY, 1.5]], ["zombie", [4.5, TY, 1.5]]]),
+    wrong("den", S.den, ENDS.den, [["zombie", [3.5, 1, -3.5]], ["zombie", [2.5, 1, -4.5]], ["zombie", [4.5, 1, -1.5]]]),
+    wrong("rockfall", S.rockfall, ENDS.rockfall, [["skeleton", [-4.5, 1, 3.5]], ["skeleton", [-2.5, 1, 2.5]], ["zombie", [-2.5, 1, 4.5]]]),
+    wrong("nest", S.nest, ENDS.nest, [["zombie", [4.5, 1, 4.5]], ["skeleton", [1.5, 1, 2.5]], ["zombie", [3.5, 1, 1.5]]]),
     ...launches,
   ];
   adventure.meta.description = "A pig waits in a minecart at the station below the meadow. The board on the north edge maps the track: send the cart to the yellow end, the vault. Dig down at the yellow signal posts to reach the switch levers, and watch the rails turn as you pull them. A wrong end wakes what lives down there, and the cart rolls back to try again.";
