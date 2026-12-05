@@ -15,7 +15,8 @@ npm run build    # static site in dist/
 - Mobs come from the ingest allow-list in `community-worlds/ingest_verify.py`.
 - Triggers use the adventure-chests mod's definition format: `when` with `blocks` (`is`/`not`, `min`, `latch`) and `mobsCleared` (`true` or `within`), and `then` with `chest`, `setBlocks` and `summon`.
 - In test mode you can walk, mine, place, fight, use levers, buttons, plates and doors, and see the redstone light lamps. Water does not flow, and the redstone is simplified.
-- All textures are drawn by the page. Nothing in it comes from Mojang.
+- Block textures come from Pixel Perfection by XSSheep and Nova Wostra, by way of Mineclonia, under CC BY-SA 4.0. `src/pack/CREDITS.md` says who made what and what was changed. The few blocks the pack does not cover well (redstone wire, repeater, lever, tripwire hook and flower pot) are drawn by the page. Nothing in it comes from Mojang.
+- `python -I tools/build_texture_pack.py <mineclonia>/src` rebuilds `src/pack/` after `node tools/texture-keys.mjs > tools/texture-keys.json` has listed the textures the builder asks for.
 
 ## Sending and review
 

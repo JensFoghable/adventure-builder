@@ -422,7 +422,8 @@ function adventurePanel(): string {
   <section><h3>How adventures work</h3>
     <ol class="steps"><li>Players walk into the crystal on the map and see your plate in AR.</li><li>They mine, fight and solve what you built.</li><li>When they break the adventure chest, they get loot for its rarity.</li></ol>
     <button type="button" id="go-test" class="primary wide">${ICON.play}Try your adventure</button>
-  </section>`;
+  </section>
+  <p class="fine">Block textures: <a href="https://www.planetminecraft.com/texture_pack/131pixel-perfection/" target="_blank" rel="noopener">Pixel Perfection</a> by XSSheep and Nova Wostra, by way of <a href="https://codeberg.org/mineclonia/mineclonia" target="_blank" rel="noopener">Mineclonia</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p>`;
 }
 
 function plateDiagram(): string {

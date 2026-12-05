@@ -146,7 +146,8 @@ function texFor(state: string, face: string): [string, string] {
     return [n, end ? "top" : "side"];
   }
   if (n === "grass_block") return [face === "bottom" ? "dirt" : n, face === "top" ? "top" : face === "bottom" ? "side" : "side"];
-  if (/^(hay_block|melon|pumpkin|bookshelf|sandstone|red_sandstone|chiseled_sandstone|cut_sandstone|smooth_sandstone|brown_mushroom_block|red_mushroom_block)$/.test(n)) return [n, face === "top" || face === "bottom" ? "top" : "side"];
+  if (n.endsWith("_door")) return [n, p.half === "upper" ? "upper" : "side"];
+  if (/^(cactus|dirt_path|bone_block|hay_block|melon|pumpkin|bookshelf|sandstone|red_sandstone|chiseled_sandstone|cut_sandstone|smooth_sandstone|brown_mushroom_block|red_mushroom_block)$/.test(n)) return [n, face === "top" || face === "bottom" ? "top" : "side"];
   const slabBase = n.replace(/_slab$|_stairs$|_wall$/, "");
   if (slabBase !== n) {
     const map: Record<string, string> = { stone_brick: "stone_bricks", mossy_stone_brick: "mossy_stone_bricks", brick: "bricks", mossy_cobblestone: "mossy_cobblestone", cobblestone: "cobblestone", smooth_stone: "stone", stone: "stone", sandstone: "sandstone", cut_sandstone: "cut_sandstone", red_sandstone: "red_sandstone", smooth_sandstone: "smooth_sandstone", smooth_red_sandstone: "smooth_red_sandstone", polished_andesite: "polished_andesite", polished_diorite: "polished_diorite", polished_granite: "polished_granite", prismarine_brick: "prismarine_bricks", cut_red_sandstone: "cut_red_sandstone" };

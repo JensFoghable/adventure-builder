@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import pack from "./pack/blocks.json";
+import sheetUrl from "./pack/blocks.png";
 
 const TILE = 16;
 const COLS = 64;
@@ -84,7 +86,25 @@ function noise(ctx: CanvasRenderingContext2D, c: RGB, r: () => number, amount = 
     }
 }
 
+const SHEET = await new Promise<HTMLImageElement | null>((done) => {
+  if (typeof Image === "undefined") return done(null);
+  const img = new Image();
+  img.onload = () => done(img);
+  img.onerror = () => done(null);
+  img.src = sheetUrl;
+});
+
+function fromPack(ctx: CanvasRenderingContext2D, n: string, face: string): boolean {
+  const keys = pack.keys as Record<string, number>;
+  const i = keys[`${n}|${face}`] ?? keys[`${n}|side`];
+  if (i === undefined || !SHEET) return false;
+  ctx.clearRect(0, 0, TILE, TILE);
+  ctx.drawImage(SHEET, (i % pack.cols) * pack.tile, Math.floor(i / pack.cols) * pack.tile, pack.tile, pack.tile, 0, 0, TILE, TILE);
+  return true;
+}
+
 const paint: Painter = (ctx, n, face, r) => {
+  if (fromPack(ctx, n, face)) return;
   const c = baseColor(n);
   ctx.clearRect(0, 0, TILE, TILE);
   if (n === "grass_block") {
