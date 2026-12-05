@@ -15,9 +15,10 @@ under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
   to anyone else are CC BY-SA 3.0 there, and are used here under CC BY-SA 4.0, as that license allows.
 
 Mineclonia's `LEGAL.md` says its textures are based on Pixel Perfection and Pixel Perfection Legacy and that no
-non-free licenses are used. The README of its `mcl_core` folder still names "Faithful 1.11" as the source. That line
-predates the switch to Pixel Perfection: the files used here are 16×16 in Pixel Perfection's style, and Faithful is a
-32×32 pack.
+non-free licenses are used. The README of its `mcl_core` folder names "Faithful 1.11" as the source of that folder's
+textures and calls them MIT. We could not check which of the two is current. The files used here are 16×16, the size
+of Pixel Perfection, and we rely on `LEGAL.md`. If that turns out to be wrong for any file, it should be swapped for
+its Pixel Perfection original.
 
 ## What was changed
 
