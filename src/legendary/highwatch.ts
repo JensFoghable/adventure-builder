@@ -1,18 +1,18 @@
 import { Vec3 } from "../world";
 import { AIR, Level, blocks, hash3, hugeLevel, mc, mob, on, sound, summon } from "./kit";
 
-const WALL = { x0: -8, x1: 7, z0: -9, z1: 4 };
-const KEEP = { x0: -5, x1: 4, z0: -8, z1: -3 };
-const TOWERS: [number, number][] = [[-8, -9], [7, -9], [-8, 4], [7, 4]];
-const TOWER_TOP = 7;
+const WALL = { x0: -7, x1: 6, z0: -8, z1: 4 };
+const KEEP = { x0: -4, x1: 3, z0: -7, z1: -3 };
+const TOWERS: [number, number][] = [[-7, -8], [6, -8], [-7, 4], [6, 4]];
+const TOWER_TOP = 6;
 
 export const HIGHWATCH = {
   horn: [1, 1, 7] as Vec3,
   gate: [[-1, 1, 4], [0, 1, 4], [-1, 2, 4], [0, 2, 4], [-1, 3, 4], [0, 3, 4]] as Vec3[],
   door: [[-1, 1, -3], [0, 1, -3], [-1, 2, -3], [0, 2, -3]] as Vec3[],
-  chest: [-1, 1, -6] as Vec3,
+  chest: [-1, 1, -5] as Vec3,
   markers: [[-10, -3, -10], [-9, -3, -10], [-10, -3, -9]] as Vec3[],
-  flag: [[1, 12, -6], [2, 12, -6], [1, 13, -6], [2, 13, -6], [3, 13, -6]] as Vec3[],
+  flag: [[1, 12, -5], [2, 12, -5], [1, 13, -5], [2, 13, -5], [3, 13, -5]] as Vec3[],
 };
 
 export function highwatch(): Level {
@@ -51,7 +51,7 @@ export function highwatch(): Level {
     for (let x = cx - 1; x <= cx + 1; x++)
       for (let z = cz - 1; z <= cz + 1; z++) {
         for (let y = 1; y < TOWER_TOP; y++) set(x, y, z, stone(x, y, z));
-        if (x !== cx || z !== cz) set(x, TOWER_TOP, z, mc("stone_brick_wall"));
+        if (x !== cx && z !== cz) set(x, TOWER_TOP, z, mc("stone_brick_wall"));
         else { set(x, TOWER_TOP, z, AIR); set(x, TOWER_TOP + 1, z, AIR); }
       }
   }
@@ -67,19 +67,20 @@ export function highwatch(): Level {
       if (edge && (x + z) % 2 === 0) set(x, 10, z, mc("stone_brick_wall"));
     }
   for (const p of H.door) set(...p, mc("dark_oak_planks"));
-  for (const x of [-3, 2]) for (const y of [4, 5]) set(x, y, KEEP.z1, AIR);
-  for (const z of [-4, -5, -6]) for (const x of [-1, 0]) set(x, 1, z, mc("red_carpet"));
+  for (const x of [-6, -5, 4, 5]) for (let y = 1; y <= 4; y++) set(x, y, KEEP.z0, stone(x, y, KEEP.z0));
+  for (const x of [-2, 1]) for (const y of [4, 5]) set(x, y, KEEP.z1, AIR);
+  for (const z of [-4, -5]) for (const x of [-1, 0]) set(x, 1, z, mc("red_carpet"));
   set(...H.chest, AIR);
-  set(-1, 1, -7, mc("dark_oak_stairs[facing=north]")); set(0, 1, -7, mc("dark_oak_stairs[facing=north]"));
-  set(-2, 1, -7, mc("dark_oak_planks")); set(1, 1, -7, mc("dark_oak_planks"));
-  set(-4, 1, -7, mc("torch")); set(3, 1, -7, mc("torch")); set(-4, 1, -4, mc("torch")); set(3, 1, -4, mc("torch"));
-  for (let y = 10; y <= 13; y++) set(0, y, -6, mc("spruce_fence"));
+  set(-1, 1, -6, mc("dark_oak_stairs[facing=north]")); set(0, 1, -6, mc("dark_oak_stairs[facing=north]"));
+  set(-2, 1, -6, mc("dark_oak_planks")); set(1, 1, -6, mc("dark_oak_planks"));
+  set(-3, 1, -6, mc("torch")); set(2, 1, -6, mc("torch")); set(-3, 1, -4, mc("torch")); set(2, 1, -4, mc("torch"));
+  for (let y = 10; y <= 13; y++) set(0, y, -5, mc("spruce_fence"));
   for (const p of H.flag) set(...p, mc("red_wool"));
 
   // ---------- The yard: dummies, hay and the garrison's racks ----------
-  for (const x of [-5, 4]) { set(x, 1, 2, mc("spruce_fence")); set(x, 2, 2, mc("hay_block[axis=y]")); set(x, 3, 2, mc("pumpkin")); }
-  set(5, 1, -1, mc("hay_block[axis=x]")); set(6, 1, -1, mc("hay_block[axis=x]")); set(6, 1, 0, mc("hay_block[axis=z]")); set(6, 2, -1, mc("hay_block[axis=y]"));
-  for (const x of [-7, -6]) { set(x, 1, 3, mc("spruce_fence")); set(x, 2, 3, mc("spruce_slab[type=bottom]")); }
+  for (const x of [-4, 3]) { set(x, 1, 2, mc("spruce_fence")); set(x, 2, 2, mc("hay_block[axis=y]")); set(x, 3, 2, mc("pumpkin")); }
+  set(4, 1, -1, mc("hay_block[axis=x]")); set(5, 1, -1, mc("hay_block[axis=x]")); set(5, 1, 0, mc("hay_block[axis=z]")); set(5, 2, -1, mc("hay_block[axis=y]"));
+  for (const x of [-6, -5]) { set(x, 1, 3, mc("spruce_fence")); set(x, 2, 3, mc("spruce_slab[type=bottom]")); }
   set(-2, 1, 3, mc("torch")); set(1, 1, 3, mc("torch"));
 
   // ---------- The besiegers' camp outside the gate ----------
@@ -123,7 +124,7 @@ export function highwatch(): Level {
         blocks([marker(1)]),
         sound("entity.zombie.ambient", [-0.5, 2, 0.5], 3), sound("block.piston.extend", [-0.5, 2, 0.5], 2),
         ...TOWERS.map(([cx, cz]) => skeleton(cx + 0.5, TOWER_TOP, cz + 0.5)),
-        zombie(-6.5, 1, -5.5), zombie(5.5, 1, -5.5),
+        zombie(-5.5, 1, -5.5), zombie(4.5, 1, -5.5),
       ],
     },
     {
@@ -131,8 +132,8 @@ export function highwatch(): Level {
       when: { blocks: { cells: [isMarker(1)] }, mobsCleared: true },
       then: [
         blocks([marker(2), ...H.door.map((p) => [p, AIR] as [Vec3, string])]),
-        sound("entity.generic.explode", [-0.5, 2, -2.5], 2), sound("entity.zombie.ambient", [-0.5, 2, -5.5], 3),
-        zombie(-3.5, 1, -4.5), zombie(2.5, 1, -4.5), zombie(2.5, 1, -6.5), skeleton(-3.5, 1, -5.5), skeleton(1.5, 1, -5.5),
+        sound("entity.generic.explode", [-0.5, 2, -2.5], 2), sound("entity.zombie.ambient", [-0.5, 2, -4.5], 3),
+        zombie(-2.5, 1, -4.5), zombie(2.5, 1, -4.5), zombie(-1.5, 1, -3.5), skeleton(1.5, 1, -3.5), skeleton(-1.5, 1, -4.5),
       ],
     },
     {
@@ -141,7 +142,7 @@ export function highwatch(): Level {
       then: [
         { chest: {} },
         blocks(H.flag.map((p) => [p, mc("blue_wool")] as [Vec3, string])),
-        sound("entity.player.levelup", [-0.5, 2, -5.5], 3), sound("block.note_block.pling", [-0.5, 2, -5.5], 3),
+        sound("entity.player.levelup", [-0.5, 2, -4.5], 3), sound("block.note_block.pling", [-0.5, 2, -4.5], 3),
       ],
     },
   ];
@@ -152,6 +153,7 @@ export function highwatch(): Level {
   return {
     adventure,
     world: w,
+    reach: adventure.rules.flatMap((r) => r.then).flatMap((a) => ("summon" in a ? [a.summon.pos] : [])).flatMap(([x, y, z]) => [0, 1].map((dy) => ({ pos: [Math.floor(x), Math.floor(y) + dy, Math.floor(z)] as Vec3, note: `a monster's ${dy ? "head" : "feet"}` }))),
     solve: [
       { act: "pull", pos: H.horn, note: "the war horn", fires: ["horn"] },
       kill("the yard", ["towers"]),

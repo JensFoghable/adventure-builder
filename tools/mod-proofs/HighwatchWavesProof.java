@@ -160,7 +160,7 @@ class HighwatchWavesProof
 		AdventureRules<String> rules = new AdventureRules<>("i", definition);
 		Fort fort = new Fort();
 		fort.lag = lag;
-		Cell chest = new Cell(-1, 35, -6);
+		Cell chest = new Cell(-1, 35, -5);
 		Cell horn = new Cell(1, 35, 7);
 		fort.blocks.put(chest, "minecraft:pearlescent_froglight[axis=z]");
 		fort.blocks.put(horn, "minecraft:lever[face=floor,facing=south,powered=false]");

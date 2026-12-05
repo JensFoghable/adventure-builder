@@ -54,6 +54,7 @@ export interface Level {
   wrong: Scenario[];
   allow?: Record<string, number>;
   hidden?: { pos: Vec3; note: string }[];
+  reach?: { pos: Vec3; note: string }[];
 }
 
 export type RailKind = "rail" | "powered_rail" | "detector_rail";

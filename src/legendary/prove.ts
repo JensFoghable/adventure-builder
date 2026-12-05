@@ -285,6 +285,10 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
     }
     return got;
   };
+  for (const r of level.reach ?? []) {
+    const seen = sight(new Sim(level).w, r.pos);
+    (seen ? say : fail)(`reach: ${r.note} at ${r.pos} ${seen ? "seen from " + seen.dist.toFixed(1) : "cannot be seen within " + MAX_REACH}`);
+  }
   for (const h of level.hidden ?? []) {
     const seen = sight(new Sim(level).w, h.pos);
     (seen ? fail : say)(`hidden: ${h.note} at ${h.pos} ${seen ? "can be seen from " + seen.dist.toFixed(1) + " before anything is broken" : "cannot be seen at the start"}`);
