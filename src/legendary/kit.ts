@@ -44,6 +44,7 @@ export interface Scenario {
   steps: Step[];
   fires: string[];
   quiet?: string[];
+  wins?: boolean;
 }
 
 export interface Level {

@@ -296,8 +296,8 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
     const loud = (sc.quiet ?? []).filter((r) => s.fired.includes(r));
     const extra = s.fired.filter((r) => !sc.fires.includes(r));
     const chest = s.found();
-    const ok = !missing.length && !loud.length && !extra.length && !chest;
-    (ok ? say : fail)(`wrong: ${sc.name} -> fired [${s.fired}]${missing.length ? " missing " + missing : ""}${loud.length ? " should stay quiet " + loud : ""}${extra.length ? " unexpected " + extra : ""}${chest ? " CHEST SHOWN" : ""}`);
+    const ok = !missing.length && !loud.length && !extra.length && chest === !!sc.wins;
+    (ok ? say : fail)(`wrong: ${sc.name} -> fired [${s.fired}]${missing.length ? " missing " + missing : ""}${loud.length ? " should stay quiet " + loud : ""}${extra.length ? " unexpected " + extra : ""}${chest && !sc.wins ? " CHEST SHOWN" : ""}${!chest && sc.wins ? " chest never shown" : ""}${chest && sc.wins ? " (wins)" : ""}`);
     for (const p of s.problems) fail(`wrong ${sc.name}: ${p}`);
   }
   return { ok: errors.length === 0, lines };
