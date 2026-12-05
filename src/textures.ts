@@ -1,12 +1,9 @@
 import * as THREE from "three";
 import pack from "./pack/blocks.json";
 import sheetUrl from "./pack/blocks.png";
+import { BuiltPack, loadPack } from "./userpack";
 
 const TILE = 16;
-const PAD = 4;
-const SLOT = TILE + 2 * PAD;
-const COLS = 48;
-const SIZE = SLOT * COLS;
 
 type RGB = [number, number, number];
 
@@ -88,25 +85,47 @@ function noise(ctx: CanvasRenderingContext2D, c: RGB, r: () => number, amount = 
     }
 }
 
-const SHEET = await new Promise<HTMLImageElement | null>((done) => {
-  if (typeof Image === "undefined") return done(null);
-  const img = new Image();
-  img.onload = () => done(img);
-  img.onerror = () => done(null);
-  img.src = sheetUrl;
-});
+function image(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = src;
+  });
+}
 
-function fromPack(ctx: CanvasRenderingContext2D, n: string, face: string): boolean {
-  const keys = pack.keys as Record<string, number>;
-  const i = keys[`${n}|${face}`] ?? keys[`${n}|side`];
-  if (i === undefined || !SHEET) return false;
-  ctx.clearRect(0, 0, TILE, TILE);
-  ctx.drawImage(SHEET, (i % pack.cols) * pack.tile, Math.floor(i / pack.cols) * pack.tile, pack.tile, pack.tile, 0, 0, TILE, TILE);
-  return true;
+interface Sheet { img: HTMLImageElement; tile: number; cols: number; keys: Record<string, number>; user: BuiltPack["meta"] | null }
+
+const SHEET: Sheet | null = typeof Image === "undefined" ? null : await (async () => {
+  const user = await loadPack();
+  const own = user && (await image(URL.createObjectURL(user.png)));
+  if (user && own) return { img: own, tile: user.meta.tile, cols: user.meta.cols, keys: user.meta.keys, user: user.meta };
+  const img = await image(sheetUrl);
+  return img && { img, tile: pack.tile, cols: pack.cols, keys: pack.keys as Record<string, number>, user: null };
+})();
+
+export const textureSource = SHEET?.user ?? null;
+
+const PX = SHEET?.tile ?? TILE;
+const PAD = PX / 4;
+const SLOT = PX + 2 * PAD;
+const COLS = 24;
+const SIZE = SLOT * COLS;
+
+function draw(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2D, n: string, face: string, r: () => number): void {
+  ctx.clearRect(0, 0, PX, PX);
+  ctx.imageSmoothingEnabled = false;
+  const i = SHEET && (SHEET.keys[`${n}|${face}`] ?? SHEET.keys[`${n}|side`]);
+  if (SHEET && i !== undefined && i !== null) {
+    ctx.drawImage(SHEET.img, (i % SHEET.cols) * SHEET.tile, Math.floor(i / SHEET.cols) * SHEET.tile, SHEET.tile, SHEET.tile, 0, 0, PX, PX);
+    return;
+  }
+  scratch.clearRect(0, 0, TILE, TILE);
+  paint(scratch, n, face, r);
+  ctx.drawImage(scratch.canvas, 0, 0, TILE, TILE, 0, 0, PX, PX);
 }
 
 const paint: Painter = (ctx, n, face, r) => {
-  if (fromPack(ctx, n, face)) return;
   const c = baseColor(n);
   ctx.clearRect(0, 0, TILE, TILE);
   if (n === "grass_block") {
@@ -229,12 +248,19 @@ const paint: Painter = (ctx, n, face, r) => {
   noise(ctx, c, r, 0.12);
 };
 
+function canvas2d(size: number): CanvasRenderingContext2D {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  return c.getContext("2d")!;
+}
+
 export class Atlas {
   readonly canvas: HTMLCanvasElement;
   readonly texture: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly slots = new Map<string, number>();
   private readonly tile: CanvasRenderingContext2D;
+  private readonly scratch: CanvasRenderingContext2D;
 
   constructor() {
     this.canvas = document.createElement("canvas");
@@ -242,10 +268,8 @@ export class Atlas {
     this.canvas.height = SIZE;
     this.ctx = this.canvas.getContext("2d")!;
     this.ctx.imageSmoothingEnabled = false;
-    const t = document.createElement("canvas");
-    t.width = TILE;
-    t.height = TILE;
-    this.tile = t.getContext("2d")!;
+    this.tile = canvas2d(PX);
+    this.scratch = canvas2d(TILE);
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.magFilter = THREE.NearestFilter;
     this.texture.minFilter = THREE.NearestFilter;
@@ -259,30 +283,30 @@ export class Atlas {
     if (slot === undefined) {
       slot = this.slots.size;
       this.slots.set(key, slot);
-      paint(this.tile, name, face, rng(hash(key)));
+      draw(this.tile, this.scratch, name, face, rng(hash(key)));
       this.place(slot);
       this.texture.needsUpdate = true;
     }
     const x = (slot % COLS) * SLOT + PAD;
     const y = Math.floor(slot / COLS) * SLOT + PAD;
     const e = 0.02;
-    return [(x + e) / SIZE, 1 - (y + TILE - e) / SIZE, (x + TILE - e) / SIZE, 1 - (y + e) / SIZE];
+    return [(x + e) / SIZE, 1 - (y + PX - e) / SIZE, (x + PX - e) / SIZE, 1 - (y + e) / SIZE];
   }
 
   private place(slot: number): void {
     const c = this.ctx, t = this.tile.canvas;
     const x = (slot % COLS) * SLOT, y = Math.floor(slot / COLS) * SLOT;
-    const ix = x + PAD, iy = y + PAD, E = TILE - 1;
+    const ix = x + PAD, iy = y + PAD, E = PX - 1;
     c.clearRect(x, y, SLOT, SLOT);
     c.drawImage(t, ix, iy);
-    c.drawImage(t, 0, 0, 1, TILE, x, iy, PAD, TILE);
-    c.drawImage(t, E, 0, 1, TILE, ix + TILE, iy, PAD, TILE);
-    c.drawImage(t, 0, 0, TILE, 1, ix, y, TILE, PAD);
-    c.drawImage(t, 0, E, TILE, 1, ix, iy + TILE, TILE, PAD);
+    c.drawImage(t, 0, 0, 1, PX, x, iy, PAD, PX);
+    c.drawImage(t, E, 0, 1, PX, ix + PX, iy, PAD, PX);
+    c.drawImage(t, 0, 0, PX, 1, ix, y, PX, PAD);
+    c.drawImage(t, 0, E, PX, 1, ix, iy + PX, PX, PAD);
     c.drawImage(t, 0, 0, 1, 1, x, y, PAD, PAD);
-    c.drawImage(t, E, 0, 1, 1, ix + TILE, y, PAD, PAD);
-    c.drawImage(t, 0, E, 1, 1, x, iy + TILE, PAD, PAD);
-    c.drawImage(t, E, E, 1, 1, ix + TILE, iy + TILE, PAD, PAD);
+    c.drawImage(t, E, 0, 1, 1, ix + PX, y, PAD, PAD);
+    c.drawImage(t, 0, E, 1, 1, x, iy + PX, PAD, PAD);
+    c.drawImage(t, E, E, 1, 1, ix + PX, iy + PX, PAD, PAD);
   }
 
   private readonly swatches = new Map<string, string>();
@@ -291,11 +315,9 @@ export class Atlas {
     const key = `${name}|${face}`;
     const hit = this.swatches.get(key);
     if (hit) return hit;
-    const c = document.createElement("canvas");
-    c.width = TILE;
-    c.height = TILE;
-    paint(c.getContext("2d")!, name, face, rng(hash(key)));
-    const url = c.toDataURL();
+    const c = canvas2d(PX);
+    draw(c, this.scratch, name, face, rng(hash(key)));
+    const url = c.canvas.toDataURL();
     this.swatches.set(key, url);
     return url;
   }

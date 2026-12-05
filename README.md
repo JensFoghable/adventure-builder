@@ -17,6 +17,8 @@ npm run build    # static site in dist/
 - In test mode you can walk, mine, place, fight, use levers, buttons, plates and doors, and see the redstone light lamps. Water does not flow, and the redstone is simplified.
 - Block textures come from Pixel Perfection by XSSheep and Nova Wostra, by way of Mineclonia, under CC BY-SA 4.0. `src/pack/CREDITS.md` says who made what and what was changed. The few blocks the pack does not cover well (redstone wire, repeater, lever, tripwire hook and flower pot) are drawn by the page. Nothing in it comes from Mojang.
 - `python -I tools/build_texture_pack.py <mineclonia>/src` rebuilds `src/pack/` after `node tools/texture-keys.mjs > tools/texture-keys.json` has listed the textures the builder asks for.
+- The Adventure tab can swap in other block textures: Minecraft's own, which the browser downloads from Mojang's servers after the player confirms they own the game and accept the EULA, or a Java resource pack or Minecraft `.jar` the player picks from their own computer. `src/userpack.ts` reads the file in the browser, keeps only the block textures, and stores the result in IndexedDB. Nothing is uploaded, and the repository and the build hold no Mojang files. Anything a pack lacks falls back to Pixel Perfection.
+- The plate is lit by a sun with soft shadows, a hemisphere fill light and per-corner shading, under a painted sky (`src/sky.ts`). Torches, lava, glowstone and lit lamps are drawn unlit so they glow.
 
 ## Sending and review
 

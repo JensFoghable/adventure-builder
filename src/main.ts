@@ -11,6 +11,8 @@ import { checkFile } from "./file";
 import { Playtest } from "./play";
 import { toDefinition, validate } from "./rules";
 import { Stage, cellBox, raycast, solidForPick } from "./stage";
+import { textureSource } from "./textures";
+import { buildPack, fetchMinecraft, savePack } from "./userpack";
 import { formatState, parseState, prettyName, shortName } from "./state";
 import { Action, Adventure, AIR, CellTest, DECK, GROUNDS, PRESETS, Rule, SOUNDS, Vec3, World, newAdventure } from "./world";
 
@@ -423,7 +425,48 @@ function adventurePanel(): string {
     <ol class="steps"><li>Players walk into the crystal on the map and see your plate in AR.</li><li>They mine, fight and solve what you built.</li><li>When they break the adventure chest, they get loot for its rarity.</li></ol>
     <button type="button" id="go-test" class="primary wide">${ICON.play}Try your adventure</button>
   </section>
-  <p class="fine">Block textures: <a href="https://www.planetminecraft.com/texture_pack/131pixel-perfection/" target="_blank" rel="noopener">Pixel Perfection</a> by XSSheep and Nova Wostra, by way of <a href="https://codeberg.org/mineclonia/mineclonia" target="_blank" rel="noopener">Mineclonia</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p>`;
+  ${texturePanel()}`;
+}
+
+const PP_CREDIT = `<a href="https://www.planetminecraft.com/texture_pack/131pixel-perfection/" target="_blank" rel="noopener">Pixel Perfection</a> by XSSheep and Nova Wostra, by way of <a href="https://codeberg.org/mineclonia/mineclonia" target="_blank" rel="noopener">Mineclonia</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>`;
+
+function texturePanel(): string {
+  const src = textureSource;
+  if (src) return `<section><h3 class="split"><span>Block textures</span><span class="count">${esc(src.source)}</span></h3>
+    <p class="fine">${src.own} of ${src.total} textures come from ${esc(src.source)}. The rest are ${PP_CREDIT}, or drawn by the builder. They are kept in this browser only and never uploaded.</p>
+    <button type="button" id="tx-reset" class="wide">Back to the free textures</button>
+    <p class="fine" id="tx-status" role="status"></p>
+  </section>`;
+  return `<section><h3 class="split"><span>Block textures</span><span class="count">Pixel Perfection</span></h3>
+    <label class="check"><input type="checkbox" id="tx-own"><span>I own Minecraft: Java Edition and accept the <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noopener">Minecraft EULA</a>.</span></label>
+    <button type="button" id="tx-mojang" class="wide" disabled>Use Minecraft's own textures</button>
+    <p class="fine">Downloads the newest Minecraft (about 40 MB) from Mojang's servers into this browser and keeps only the block textures. Nothing is uploaded or shared.</p>
+    <input type="file" id="tx-pick" accept=".zip,.jar" hidden>
+    <button type="button" id="tx-file" class="wide">Load a resource pack</button>
+    <p class="fine">A Java resource pack (.zip) for Minecraft 1.13 or newer, or a Minecraft .jar from your own computer. Textures larger than 64 pixels are scaled down.</p>
+    <p class="fine" id="tx-status" role="status"></p>
+    <p class="fine">Block textures now: ${PP_CREDIT}.</p>
+  </section>`;
+}
+
+async function useTextures(get: () => Promise<{ buf: ArrayBuffer; source: string }>) {
+  const status = (t: string) => { const el = document.querySelector("#tx-status"); if (el) el.textContent = t; };
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#tx-mojang, #tx-file")) b.disabled = true;
+  try {
+    const { buf, source } = await get();
+    status("Reading the block textures…");
+    const built = await buildPack(buf, source);
+    await savePack(built);
+    try { localStorage.setItem("adventure-builder:draft", snapshot()); } catch { }
+    status(`Using ${built.meta.own} textures from ${source}. Reloading…`);
+    location.reload();
+  } catch (e) {
+    status(`That did not work: ${(e as Error).message}`);
+    for (const b of document.querySelectorAll<HTMLButtonElement>("#tx-file")) b.disabled = false;
+    const own = document.querySelector<HTMLInputElement>("#tx-own");
+    const mojang = document.querySelector<HTMLButtonElement>("#tx-mojang");
+    if (own && mojang) mojang.disabled = !own.checked;
+  }
 }
 
 function plateDiagram(): string {
@@ -652,6 +695,21 @@ function wirePanel() {
   on("#f-desc", "change", (e) => { adv.meta.description = (e.target as HTMLTextAreaElement).value.trim(); commit(); });
   on("input[name=f-rarity]", "change", (e) => { adv.meta.rarity = (e.target as HTMLInputElement).value as Rarity; renderTitle(); commit(); renderPanel(); });
   on("#go-test, #go-test2", "click", () => startTest());
+  on("#tx-own", "change", (e) => { $<HTMLButtonElement>("#tx-mojang").disabled = !(e.target as HTMLInputElement).checked; });
+  on("#tx-mojang", "click", () => useTextures(async () => {
+    const { buf, version } = await fetchMinecraft((t) => { const el = document.querySelector("#tx-status"); if (el) el.textContent = t; });
+    return { buf, source: `Minecraft ${version}` };
+  }));
+  on("#tx-file", "click", () => $<HTMLInputElement>("#tx-pick").click());
+  on("#tx-pick", "change", (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) useTextures(async () => ({ buf: await f.arrayBuffer(), source: /\.jar$/i.test(f.name) ? `Minecraft ${f.name.replace(/\.jar$/i, "")}` : f.name.replace(/\.zip$/i, "") }));
+  });
+  on("#tx-reset", "click", async () => {
+    await savePack(null);
+    try { localStorage.setItem("adventure-builder:draft", snapshot()); } catch { }
+    location.reload();
+  });
   on("#export2", "click", () => exportFile(true));
   on("#send", "click", () => sendToEarthforge());
   on("#consent", "change", (e) => { if ((e.target as HTMLInputElement).checked) adv.meta.license = "CC-BY-SA-4.0"; else delete adv.meta.license; commit(); renderPanel(); });
