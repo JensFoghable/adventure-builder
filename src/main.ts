@@ -531,7 +531,8 @@ function whenChips(r: Rule): string {
       else if (c.not === AIR) out.push(chip(GLYPH.place, "Put a block"));
       else if (want.includes("powered=true")) {
         const n = shortName(want);
-        out.push(n.endsWith("_pressure_plate") ? chip(GLYPH.plate, "Step on plate") : chip(GLYPH.lever, n.endsWith("_button") ? "Press button" : "Pull lever"));
+        if (n === "detector_rail") out.push(chip(GLYPH.plate, "Cart arrives"));
+        else out.push(n.endsWith("_pressure_plate") ? chip(GLYPH.plate, "Step on plate") : chip(GLYPH.lever, n.endsWith("_button") ? "Press button" : "Pull lever"));
       } else if (want.includes("lit=true")) out.push(chip(GLYPH.eye, "Lamp lights up"));
       else if (want.includes("open=true")) out.push(chip(GLYPH.eye, "Open door"));
       else out.push(chip(swatchIcon(want), `${c.not ? "Not " : ""}${prettyName(want)}`));
