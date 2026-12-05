@@ -7,12 +7,12 @@ import { AIR, DECK, World } from "./world";
 export type Box = [number, number, number, number, number, number];
 
 const FACES = [
-  { dir: [1, 0, 0], name: "east", corners: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], light: 0.75 },
-  { dir: [-1, 0, 0], name: "west", corners: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], light: 0.75 },
-  { dir: [0, 1, 0], name: "top", corners: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], light: 1 },
-  { dir: [0, -1, 0], name: "bottom", corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], light: 0.55 },
-  { dir: [0, 0, 1], name: "south", corners: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], light: 0.88 },
-  { dir: [0, 0, -1], name: "north", corners: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], light: 0.88 },
+  { dir: [1, 0, 0], name: "east", corners: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
+  { dir: [-1, 0, 0], name: "west", corners: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+  { dir: [0, 1, 0], name: "top", corners: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
+  { dir: [0, -1, 0], name: "bottom", corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+  { dir: [0, 0, 1], name: "south", corners: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+  { dir: [0, 0, -1], name: "north", corners: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ] as const;
 
 const P = 1 / 16;
@@ -167,40 +167,76 @@ const CROSS_PLANT = (state: string) => {
 export interface MeshParts {
   solid: THREE.BufferGeometry;
   water: THREE.BufferGeometry;
+  glow: THREE.BufferGeometry;
+}
+
+function glows(state: string): boolean {
+  const n = shortName(state);
+  if (n === "torch" || n === "wall_torch" || n === "glowstone" || n === "lava") return true;
+  const lit = parseState(state).props.lit;
+  if (n === "redstone_torch" || n === "redstone_wall_torch") return lit !== "false";
+  return n === "redstone_lamp" && lit === "true";
 }
 
 class Builder {
   pos: number[] = [];
   uv: number[] = [];
   col: number[] = [];
+  nrm: number[] = [];
   idx: number[] = [];
-  quad(v: number[][], uv: [number, number, number, number], light: number, bounds?: [number, number, number, number]) {
+  quad(v: number[][], uv: [number, number, number, number], light: number | readonly number[], bounds?: [number, number, number, number], normal: readonly number[] = UP) {
     const base = this.pos.length / 3;
     for (const p of v) this.pos.push(p[0], p[1], p[2]);
     const [u0, v0, u1, v1] = uv;
     const [a, b, c, d] = bounds ?? [0, 0, 1, 1];
     const du = u1 - u0, dv = v1 - v0;
     this.uv.push(u0 + du * a, v0 + dv * b, u0 + du * c, v0 + dv * b, u0 + du * c, v0 + dv * d, u0 + du * a, v0 + dv * d);
-    for (let i = 0; i < 4; i++) this.col.push(light, light, light);
-    this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    const l = typeof light === "number" ? [light, light, light, light] : light;
+    for (let i = 0; i < 4; i++) {
+      this.col.push(l[i], l[i], l[i]);
+      this.nrm.push(normal[0], normal[1], normal[2]);
+    }
+    if (l[0] + l[2] > l[1] + l[3]) this.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+    else this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     return g;
   }
 }
 
+const UP = [0, 1, 0] as const;
+const AO = [0.28, 0.48, 0.7, 1];
+const UNIT = (b: Box) => b[0] === 0 && b[1] === 0 && b[2] === 0 && b[3] === 1 && b[4] === 1 && b[5] === 1;
+
 export function buildMesh(world: World, atlas: Atlas, cutY: number | null, extra?: (x: number, y: number, z: number) => string | undefined): MeshParts {
   const solid = new Builder();
   const water = new Builder();
+  const glow = new Builder();
   const read = (x: number, y: number, z: number) => {
     if (cutY !== null && y > cutY) return AIR;
     return extra?.(x, y, z) ?? world.get(x, y, z);
+  };
+  const occludes = (x: number, y: number, z: number) => {
+    const s = read(x, y, z);
+    return s !== AIR && s !== DECK && !!info(s)?.opaque ? 1 : 0;
+  };
+  const ao = (x: number, y: number, z: number, dir: readonly number[], corner: readonly number[]) => {
+    const [a, b] = [0, 1, 2].filter((i) => dir[i] === 0);
+    const n = [x + dir[0], y + dir[1], z + dir[2]];
+    const s1 = [...n], s2 = [...n];
+    s1[a] += corner[a] ? 1 : -1;
+    s2[b] += corner[b] ? 1 : -1;
+    const c = [...s1];
+    c[b] += corner[b] ? 1 : -1;
+    const o1 = occludes(s1[0], s1[1], s1[2]), o2 = occludes(s2[0], s2[1], s2[2]);
+    return AO[o1 && o2 ? 0 : 3 - (o1 + o2 + occludes(c[0], c[1], c[2]))];
   };
   world.forEach((x, y, z) => {
     const state = read(x, y, z);
@@ -216,13 +252,13 @@ export function buildMesh(world: World, atlas: Atlas, cutY: number | null, extra
       const s = b.shape === "pot" ? 0.25 : 0;
       const yb = b.shape === "pot" ? 6 * P : 0;
       const top = b.shape === "pot" ? 1 : 1;
-      solid.quad([[x + s, y + yb, z + s], [x + 1 - s, y + yb, z + 1 - s], [x + 1 - s, y + top, z + 1 - s], [x + s, y + top, z + s]], uv, 0.9);
-      solid.quad([[x + 1 - s, y + yb, z + 1 - s], [x + s, y + yb, z + s], [x + s, y + top, z + s], [x + 1 - s, y + top, z + 1 - s]], uv, 0.9);
-      solid.quad([[x + s, y + yb, z + 1 - s], [x + 1 - s, y + yb, z + s], [x + 1 - s, y + top, z + s], [x + s, y + top, z + 1 - s]], uv, 0.8);
-      solid.quad([[x + 1 - s, y + yb, z + s], [x + s, y + yb, z + 1 - s], [x + s, y + top, z + 1 - s], [x + 1 - s, y + top, z + s]], uv, 0.8);
+      solid.quad([[x + s, y + yb, z + s], [x + 1 - s, y + yb, z + 1 - s], [x + 1 - s, y + top, z + 1 - s], [x + s, y + top, z + s]], uv, 1);
+      solid.quad([[x + 1 - s, y + yb, z + 1 - s], [x + s, y + yb, z + s], [x + s, y + top, z + s], [x + 1 - s, y + top, z + 1 - s]], uv, 1);
+      solid.quad([[x + s, y + yb, z + 1 - s], [x + 1 - s, y + yb, z + s], [x + 1 - s, y + top, z + s], [x + s, y + top, z + 1 - s]], uv, 1);
+      solid.quad([[x + 1 - s, y + yb, z + s], [x + s, y + yb, z + 1 - s], [x + s, y + top, z + 1 - s], [x + 1 - s, y + top, z + s]], uv, 1);
       return;
     }
-    const target = b?.shape === "liquid" ? water : solid;
+    const target = glows(state) ? glow : b?.shape === "liquid" ? water : solid;
     const full = !!b && b.opaque;
     for (const box of boxesOf(state, world, x, y, z)) {
       emitBox(target, atlas, null, x, y, z, box, (dx, dy, dz, faceName) => {
@@ -236,13 +272,13 @@ export function buildMesh(world: World, atlas: Atlas, cutY: number | null, extra
         if (b?.shape === "liquid" && oi.shape === "liquid") return true;
         if (!full && oi.name === b?.name && b?.shape === "cube") return true;
         return false;
-      }, state);
+      }, state, target === solid && UNIT(box) ? ao : undefined);
     }
   });
-  return { solid: solid.geometry(), water: water.geometry() };
+  return { solid: solid.geometry(), water: water.geometry(), glow: glow.geometry() };
 }
 
-function emitBox(out: Builder, atlas: Atlas, fixed: [string, string] | null, x: number, y: number, z: number, box: Box, hidden: (dx: number, dy: number, dz: number, face: string) => boolean, state?: string) {
+function emitBox(out: Builder, atlas: Atlas, fixed: [string, string] | null, x: number, y: number, z: number, box: Box, hidden: (dx: number, dy: number, dz: number, face: string) => boolean, state?: string, ao?: (x: number, y: number, z: number, dir: readonly number[], corner: readonly number[]) => number) {
   const [x0, y0, z0, x1, y1, z1] = box;
   for (const f of FACES) {
     if (hidden(f.dir[0], f.dir[1], f.dir[2], f.name)) continue;
@@ -253,7 +289,7 @@ function emitBox(out: Builder, atlas: Atlas, fixed: [string, string] | null, x: 
     if (f.name === "top" || f.name === "bottom") bounds = [x0, 1 - z1, x1, 1 - z0];
     else if (f.name === "east" || f.name === "west") bounds = [z0, y0, z1, y1];
     else bounds = [x0, y0, x1, y1];
-    out.quad(pts, uv, f.light, bounds);
+    out.quad(pts, uv, ao ? f.corners.map((c) => ao(x, y, z, f.dir, c)) : 1, bounds, f.dir);
   }
 }
 

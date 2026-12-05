@@ -3,8 +3,10 @@ import pack from "./pack/blocks.json";
 import sheetUrl from "./pack/blocks.png";
 
 const TILE = 16;
-const COLS = 64;
-const SIZE = TILE * COLS;
+const PAD = 4;
+const SLOT = TILE + 2 * PAD;
+const COLS = 48;
+const SIZE = SLOT * COLS;
 
 type RGB = [number, number, number];
 
@@ -239,6 +241,7 @@ export class Atlas {
     this.canvas.width = SIZE;
     this.canvas.height = SIZE;
     this.ctx = this.canvas.getContext("2d")!;
+    this.ctx.imageSmoothingEnabled = false;
     const t = document.createElement("canvas");
     t.width = TILE;
     t.height = TILE;
@@ -257,16 +260,29 @@ export class Atlas {
       slot = this.slots.size;
       this.slots.set(key, slot);
       paint(this.tile, name, face, rng(hash(key)));
-      const x = (slot % COLS) * TILE;
-      const y = Math.floor(slot / COLS) * TILE;
-      this.ctx.clearRect(x, y, TILE, TILE);
-      this.ctx.drawImage(this.tile.canvas, x, y);
+      this.place(slot);
       this.texture.needsUpdate = true;
     }
-    const x = (slot % COLS) * TILE;
-    const y = Math.floor(slot / COLS) * TILE;
+    const x = (slot % COLS) * SLOT + PAD;
+    const y = Math.floor(slot / COLS) * SLOT + PAD;
     const e = 0.02;
     return [(x + e) / SIZE, 1 - (y + TILE - e) / SIZE, (x + TILE - e) / SIZE, 1 - (y + e) / SIZE];
+  }
+
+  private place(slot: number): void {
+    const c = this.ctx, t = this.tile.canvas;
+    const x = (slot % COLS) * SLOT, y = Math.floor(slot / COLS) * SLOT;
+    const ix = x + PAD, iy = y + PAD, E = TILE - 1;
+    c.clearRect(x, y, SLOT, SLOT);
+    c.drawImage(t, ix, iy);
+    c.drawImage(t, 0, 0, 1, TILE, x, iy, PAD, TILE);
+    c.drawImage(t, E, 0, 1, TILE, ix + TILE, iy, PAD, TILE);
+    c.drawImage(t, 0, 0, TILE, 1, ix, y, TILE, PAD);
+    c.drawImage(t, 0, E, TILE, 1, ix, iy + TILE, TILE, PAD);
+    c.drawImage(t, 0, 0, 1, 1, x, y, PAD, PAD);
+    c.drawImage(t, E, 0, 1, 1, ix + TILE, y, PAD, PAD);
+    c.drawImage(t, 0, E, 1, 1, x, iy + TILE, PAD, PAD);
+    c.drawImage(t, E, E, 1, 1, ix + TILE, iy + TILE, PAD, PAD);
   }
 
   private readonly swatches = new Map<string, string>();

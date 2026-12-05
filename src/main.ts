@@ -186,7 +186,7 @@ const undo: string[] = [];
 const redo: string[] = [];
 const hoverBox = cellBox("#ffffff", 0.95);
 const ghost = cellBox("#5ee07a", 0.9, 0.02);
-const fillBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: "#5ee07a", transparent: true, opacity: 0.18, depthWrite: false }));
+const fillBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: "#5ee07a", transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false }));
 const markers = new THREE.Group();
 const INK = "#ff7a45";
 
@@ -300,7 +300,7 @@ function keySprite(n: number): THREE.Sprite {
     g.fillText(label, 32, 35);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    mat = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true });
+    mat = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, toneMapped: false });
     keySprites.set(label, mat);
   }
   const s = new THREE.Sprite(mat);
@@ -326,7 +326,7 @@ function drawMarkers() {
     if (r.when.mobsCleared && r.when.mobsCleared !== true) {
       const [a, b] = r.when.mobsCleared.within;
       const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])], hi = [Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, Math.max(a[2], b[2]) + 1];
-      const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])), new THREE.LineBasicMaterial({ color: "#ff6b6b", depthTest: false }));
+      const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])), new THREE.LineBasicMaterial({ color: "#ff6b6b", depthTest: false, toneMapped: false }));
       box.position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
       box.renderOrder = 11;
       markers.add(box);
