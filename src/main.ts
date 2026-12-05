@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { BLOCKS, CATEGORIES, Category, MOBS, RARITY_COLOR, Rarity, info, paletteFor } from "./blocks";
 import { leverCellar } from "./examples";
 import { emberdeepKeep } from "./showcase";
+import { LEGENDARY } from "./legendary";
 import { ICON, GLYPH, chestArt, mark, mobFace } from "./icons";
 import { facingFromDir, placements } from "./place";
 import { checkFile } from "./file";
@@ -253,6 +254,14 @@ function frameCamera() {
   controls.target.set(0, -2, 0);
   controls.update();
 }
+
+if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = (pos: [number, number, number], at: [number, number, number], clean = true) => {
+  leaveFly();
+  stage.camera.position.set(...pos);
+  controls.target.set(...at);
+  controls.update();
+  if (clean) stage.overlay.clear();
+};
 
 function setupCut() {
   const c = $<HTMLInputElement>("#cut");
@@ -1118,6 +1127,7 @@ function showStart(canClose: boolean) {
         <label class="field"><span>Rarity</span><select id="n-rarity">${["COMMON", "UNCOMMON", "RARE", "EPIC"].map((r) => `<option value="${r}">${r.charAt(0) + r.slice(1).toLowerCase()}</option>`).join("")}</select></label>
       </div>
       <div class="row"><button type="submit" class="primary">Start building</button><button type="button" id="n-example">Small example</button><button type="button" id="n-example-big">Big example</button>${canClose ? `<button type="button" id="n-close" class="ghost">Back</button>` : ""}</div>
+      <div class="row legendary-row"><span class="fine">Legendary examples:</span>${LEGENDARY.map((l) => `<button type="button" class="ghost" data-legendary="${l.id}">${esc(l.label)}</button>`).join("")}</div>
     </form>
     <p class="fine">This page ships no Mojang files. Its blocks are drawn by the page itself. Earthforge is not affiliated with Mojang or Microsoft.</p>
   </div>`;
@@ -1134,6 +1144,9 @@ function showStart(canClose: boolean) {
   };
   $("#n-example").onclick = () => { const ex = leverCellar(); s.hidden = true; tab = "rules"; load(ex.adventure, ex.world); toast("Press Test it to play the example"); };
   $("#n-example-big").onclick = () => { const ex = emberdeepKeep(); s.hidden = true; tab = "rules"; load(ex.adventure, ex.world); toast("Use the Layer slider to look inside, or press Test it to play"); };
+  s.querySelectorAll<HTMLButtonElement>("[data-legendary]").forEach((b) => {
+    b.onclick = () => { const l = LEGENDARY.find((x) => x.id === b.dataset.legendary)!.make(); s.hidden = true; tab = "rules"; load(l.adventure, l.world); toast("Use the Layer slider to look inside, or press Test it to play"); };
+  });
   if (canClose) $("#n-close").onclick = () => { s.hidden = true; };
 }
 
