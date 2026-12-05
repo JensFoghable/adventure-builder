@@ -56,7 +56,7 @@ export interface Issue {
   text: string;
 }
 
-export const VALUABLE = /^minecraft:((gold|iron|diamond|emerald|lapis|redstone|coal|copper|netherite)_block|raw_[a-z]+_block|[a-z_]*_ore|glowstone|redstone_lamp|iron_(door|trapdoor|bars))$/;
+export const VALUABLE = /^minecraft:((gold|iron|diamond|emerald|lapis|redstone|coal|copper|netherite)_block|raw_[a-z]+_block|[a-z_]*_ore|glowstone|redstone_lamp|iron_(door|trapdoor|bars)|(powered_|detector_|activator_)?rail)$/;
 const STORAGE = /_block$/;
 
 export function valuableBlocks(adv: Adventure, world: World): Map<string, number> {

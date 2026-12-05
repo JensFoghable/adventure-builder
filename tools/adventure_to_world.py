@@ -96,10 +96,17 @@ def load(path):
 
 
 MOBS = {"minecraft:" + n for n in ("zombie", "skeleton", "spider", "creeper", "pig", "cow", "mooshroom", "sheep", "chicken", "rabbit",
-                                   "wolf", "cat", "horse", "llama", "squid", "villager", "iron_golem")}
+                                   "wolf", "cat", "horse", "llama", "squid", "villager", "iron_golem", "minecart")}
 SOUNDS = {"minecraft:" + n for n in ("block.piston.extend", "block.stone.break", "block.glass.break", "entity.player.levelup",
                                      "entity.zombie.ambient", "entity.generic.explode", "entity.creeper.primed", "block.note_block.pling")}
 STATE_RE = re.compile(r"^[a-z0-9_.:/\-\[\]=,]{1,200}$")
+
+
+def entity(ident, x, y, z, rng):
+    if ident == "minecraft:minecart":
+        rider = A.make_entity("minecraft:pig", x, y, z, rng, {"Invulnerable": A.Tag(A.BYTE, 1)})
+        return A.make_entity(ident, x, y, z, rng, {"Invulnerable": A.Tag(A.BYTE, 1), "Passengers": A.Tag(A.LIST, (A.COMPOUND, [rider]))})
+    return A.make_entity(ident, x, y, z, rng)
 
 
 def check_actions(adv):
@@ -321,13 +328,13 @@ def build_zip(src, dst, cells, chest, mobs, template_id):
                             write_section(secs[sy], writes)
                         done.add((ccx, ccz))
                     if name.startswith("entities/"):
-                        root["Entities"] = A.Tag(A.LIST, (A.COMPOUND, [A.make_entity(i, x, y, z, rng) for i, x, y, z, _, _ in pending.pop(slot, [])]))
+                        root["Entities"] = A.Tag(A.LIST, (A.COMPOUND, [entity(i, x, y, z, rng) for i, x, y, z, _, _ in pending.pop(slot, [])]))
                     rw.add(slot, A.write_nbt("", root))
                     del root
                 for slot, items in pending.items():
                     mx, mz = items[0][4], items[0][5]
                     root = {"Position": A.Tag(A.INT_ARRAY, [mx, mz]), "DataVersion": A.Tag(A.INT, 3700),
-                            "Entities": A.Tag(A.LIST, (A.COMPOUND, [A.make_entity(i, x, y, z, rng) for i, x, y, z, _, _ in items]))}
+                            "Entities": A.Tag(A.LIST, (A.COMPOUND, [entity(i, x, y, z, rng) for i, x, y, z, _, _ in items]))}
                     rw.add(slot, A.write_nbt("", root))
                 data = rw.finish()
             zo.writestr(zipfile.ZipInfo(name, STAMP), data, zipfile.ZIP_DEFLATED)

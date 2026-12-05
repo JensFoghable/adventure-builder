@@ -169,6 +169,7 @@ const MOB_LIST: [string, boolean, string, [number, number, number]][] = [
   ["squid", false, "#2a4a7a", [0.8, 0.8, 0.8]],
   ["villager", false, "#9a6a4a", [0.6, 1.95, 0.6]],
   ["iron_golem", false, "#d0ccc4", [1.4, 2.7, 1.4]],
+  ["minecart", false, "#6b6b6b", [0.98, 0.7, 0.98]],
 ];
 
 export const MOBS: MobInfo[] = MOB_LIST.map(([id, hostile, color, size]) => ({ id: "minecraft:" + id, hostile, color, size }));

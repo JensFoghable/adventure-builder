@@ -31,10 +31,11 @@ export const ring = (x: number, z: number) => Math.min(x - H0, H1 - x, z - H0, H
 export const inHole = (x: number, z: number) => x >= H0 && x <= H1 && z >= H0 && z <= H1;
 
 export interface Step {
-  act: "pull" | "break";
+  act: "pull" | "break" | "cart";
   pos: Vec3;
   note: string;
   fires?: string[];
+  stays?: boolean;
 }
 
 export interface Scenario {
@@ -49,6 +50,36 @@ export interface Level {
   world: World;
   solve: Step[];
   wrong: Scenario[];
+  allow?: Record<string, number>;
+}
+
+export type RailKind = "rail" | "powered_rail" | "detector_rail";
+
+const SIDES: [string, number, number][] = [["north", 0, -1], ["south", 0, 1], ["west", -1, 0], ["east", 1, 0]];
+
+export function railShape(at: (x: number, z: number) => boolean, x: number, z: number, kind: RailKind): string {
+  const has = Object.fromEntries(SIDES.map(([n, dx, dz]) => [n, at(x + dx, z + dz)])) as Record<string, boolean>;
+  const count = SIDES.filter(([n]) => has[n]).length;
+  const ns = has.north || has.south, ew = has.east || has.west;
+  if (kind !== "rail" || count <= 1) return ew && !ns ? "east_west" : "north_south";
+  if (count === 2) {
+    if (ns && !ew) return "north_south";
+    if (ew && !ns) return "east_west";
+    return `${has.north ? "north" : "south"}_${has.east ? "east" : "west"}`;
+  }
+  for (const [a, b] of [["south", "east"], ["south", "west"], ["north", "east"], ["north", "west"]]) if (has[a] && has[b]) return `${a}_${b}`;
+  return "north_south";
+}
+
+export function layTrack(set: (x: number, y: number, z: number, s: string) => void, y: number, cells: [number, number, RailKind][]) {
+  const key = (x: number, z: number) => `${x},${z}`;
+  const all = new Map(cells.map(([x, z, k]) => [key(x, z), k]));
+  const at = (x: number, z: number) => all.has(key(x, z));
+  for (const [x, z, kind] of cells) {
+    const shape = railShape(at, x, z, kind);
+    const extra = kind === "rail" ? "" : ",powered=false";
+    set(x, y, z, mc(`${kind}[shape=${shape}${extra}]`));
+  }
 }
 
 export function hugeLevel(name: string, groundId: string, depth = 14) {

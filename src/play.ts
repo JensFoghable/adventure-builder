@@ -181,7 +181,7 @@ export class Playtest {
 
   private spawn(id: string, p: Vec3, yaw = 0) {
     const m = mobInfo(id);
-    const mob: Mob = { id, hostile: m.hostile, pos: new THREE.Vector3(p[0], p[1], p[2]), vel: new THREE.Vector3(), yaw, hp: m.hostile ? 20 : 10, size: m.size, obj: mobMesh(id, p, yaw), cooldown: 0, fuse: 0, wander: 0, hurt: 0 };
+    const mob: Mob = { id, hostile: m.hostile, pos: new THREE.Vector3(p[0], p[1], p[2]), vel: new THREE.Vector3(), yaw, hp: id.endsWith("minecart") ? Infinity : m.hostile ? 20 : 10, size: m.size, obj: mobMesh(id, p, yaw), cooldown: 0, fuse: 0, wander: 0, hurt: 0 };
     this.mobs.push(mob);
     this.stage.mobs.add(mob.obj);
   }
@@ -478,7 +478,7 @@ export class Playtest {
       dir = toPlayer.clone().setY(0).normalize();
       speed = m.id.endsWith("skeleton") || m.id.endsWith("stray") || m.id.endsWith("witch") ? (dist < 6 ? -1.5 : 2.2) : m.id.endsWith("silverfish") || m.id.endsWith("spider") ? 3 : 2.3;
       m.yaw = Math.atan2(dir.x, dir.z);
-    } else {
+    } else if (!m.id.endsWith("minecart")) {
       m.wander -= dt;
       if (m.wander <= 0) { m.wander = 2 + Math.random() * 4; m.yaw = Math.random() < 0.4 ? m.yaw : Math.random() * Math.PI * 2; }
       if (m.wander > 1.5) { dir.set(Math.sin(m.yaw), 0, Math.cos(m.yaw)); speed = 1; }

@@ -127,6 +127,9 @@ export class Sim {
     if (step.act === "pull") {
       if (shortName(s) !== "lever") { this.problems.push(`step "${step.note}": ${step.pos} holds ${s}, not a lever`); return; }
       this.w.set(...step.pos, withProps(s, { powered: parseState(s).props.powered === "true" ? "false" : "true" }));
+    } else if (step.act === "cart") {
+      if (shortName(s) !== "detector_rail") { this.problems.push(`step "${step.note}": ${step.pos} holds ${s}, not a detector rail`); return; }
+      this.w.set(...step.pos, withProps(s, { powered: "true" }));
     } else {
       if (s === AIR || s === "deck") { this.problems.push(`step "${step.note}": nothing to break at ${step.pos}`); return; }
       this.w.set(...step.pos, AIR);
@@ -215,7 +218,9 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
   if (leaves) fail(`${leaves} leaves would decay`);
   if (plants) fail(`${plants} plants would pop`);
   const valuable = valuableBlocks(adv, w);
-  if (valuable.size) fail("valuable blocks players would mine and keep: " + [...valuable].map(([n, c]) => `${c} ${n}`).join(", "));
+  const over = [...valuable].filter(([n, c]) => c > (level.allow?.[n] ?? 0));
+  if (over.length) fail("valuable blocks players would mine and keep: " + over.map(([n, c]) => `${c} ${n} (allowed ${level.allow?.[n] ?? 0})`).join(", "));
+  else if (valuable.size) say("valuable blocks within the allowance: " + [...valuable].map(([n, c]) => `${c} ${n}`).join(", "));
   for (const r of adv.rules) {
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(r.id)) fail(`rule id ${r.id}`);
     for (const a of r.then) if ("setBlocks" in a && a.setBlocks.cells.length > 512) fail(`rule ${r.id} sets more than 512 cells`);
@@ -228,13 +233,21 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
   for (let i = 0; i < 40; i++) quiet.sample();
   if (quiet.fired.length) fail(`rules fire in the untouched world: ${quiet.fired}`);
 
+  const run = (s: Sim, step: Step): string[] => {
+    s.act(step);
+    const got = s.settle();
+    if (step.act === "cart" && !step.stays) {
+      s.w.set(...step.pos, withProps(s.w.get(...step.pos), { powered: "false" }));
+      got.push(...s.settle());
+    }
+    return got;
+  };
   const sim = new Sim(level);
   sim.settle();
   for (const step of level.solve) {
-    const seen = sight(sim.w, step.pos);
+    const seen = step.act === "cart" ? { dist: 0, eye: step.pos } : sight(sim.w, step.pos);
     if (!seen) fail(`solve: cannot see ${step.note} at ${step.pos} from above within ${MAX_REACH}`);
-    sim.act(step);
-    const got = sim.settle();
+    const got = run(sim, step);
     const want = step.fires ?? [];
     const ok = got.length === want.length && want.every((r) => got.includes(r));
     (ok ? say : fail)(`solve: ${step.act} ${step.note} at ${step.pos} (seen ${seen ? seen.dist.toFixed(1) : "-"}) -> fired [${got}]${ok ? "" : ", wanted [" + want + "]"}`);
@@ -249,7 +262,7 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
   for (const sc of level.wrong) {
     const s = new Sim(level);
     s.settle();
-    for (const st of sc.steps) { s.act(st); s.settle(); }
+    for (const st of sc.steps) run(s, st);
     const missing = sc.fires.filter((r) => !s.fired.includes(r));
     const loud = (sc.quiet ?? []).filter((r) => s.fired.includes(r));
     const extra = s.fired.filter((r) => !sc.fires.includes(r));
