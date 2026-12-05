@@ -24,7 +24,7 @@ function supportOf(s: string, x: number, y: number, z: number): Vec3 | null {
     const f = FACE[p.facing];
     return [x - f[0], y, z - f[2]];
   }
-  if (n === "torch" || n === "redstone_torch" || n.endsWith("_carpet") || n.endsWith("rail") || n === "redstone_wire" || n.endsWith("_pressure_plate") || n === "flower_pot" || n.startsWith("potted_") || info(s)?.shape === "cross") return [x, y - 1, z];
+  if (n === "torch" || n === "redstone_torch" || n.endsWith("_carpet") || n.endsWith("rail") || n === "redstone_wire" || n.endsWith("_pressure_plate") || n === "flower_pot" || n.startsWith("potted_") || (info(s)?.shape === "cross" && n !== "cobweb")) return [x, y - 1, z];
   return null;
 }
 
@@ -43,11 +43,21 @@ export class Sim {
   private readonly trueSamples = new Map<string, number>();
   private readonly latched = new Map<string, boolean[]>();
   chestShown = false;
+  readonly buried: boolean;
 
   constructor(private readonly level: Level) {
     this.w = level.world.clone();
     const chest = level.adventure.chest;
-    if (chest && chest.cover) this.w.set(...chest.pos, chest.cover);
+    this.buried = !level.adventure.rules.some((r) => r.then.some((a) => "chest" in a));
+    if (chest && this.buried) {
+      this.w.set(...chest.pos, CARRIER[level.adventure.meta.rarity]);
+      this.chestShown = true;
+    } else if (chest && chest.cover) this.w.set(...chest.pos, chest.cover);
+  }
+
+  found(): boolean {
+    if (!this.chestShown) return false;
+    return !this.buried || sight(this.w, this.level.adventure.chest!.pos) !== null;
   }
 
   pop(): void {
@@ -211,6 +221,10 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
     if (/leaves/.test(s) && !s.includes("persistent=true")) leaves++;
     if (info(s)?.shape === "cross" && !/cobweb/.test(s)) plants++;
     if (/lava|water/.test(s)) for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) if (w.get(x + dx, y + dy, z + dz) === AIR) fail(`liquid at ${[x, y, z]} can run into ${[x + dx, y + dy, z + dz]}`);
+    if (/^minecraft:([a-z_]+_)?(sand|gravel|concrete_powder)$/.test(n)) {
+      const below = w.get(x, y - 1, z);
+      if (below === AIR || /water|lava/.test(below) || info(below)?.shape === "cross") fail(`${s} at ${[x, y, z]} would fall`);
+    }
     const sup = supportOf(s, x, y, z);
     if (sup && !solidAt(w, sup)) fail(`${s} at ${[x, y, z]} has nothing to hold it`);
   });
@@ -252,6 +266,11 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
     const ok = got.length === want.length && want.every((r) => got.includes(r));
     (ok ? say : fail)(`solve: ${step.act} ${step.note} at ${step.pos} (seen ${seen ? seen.dist.toFixed(1) : "-"}) -> fired [${got}]${ok ? "" : ", wanted [" + want + "]"}`);
   }
+  if (sim.buried) {
+    const start = new Sim(level);
+    if (start.found()) fail("the buried chest can be seen before any digging");
+    else say("the buried chest is hidden at the start");
+  }
   if (!sim.chestShown) fail("solve: the chest never appears");
   else {
     const seen = sight(sim.w, adv.chest!.pos);
@@ -266,7 +285,7 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
     const missing = sc.fires.filter((r) => !s.fired.includes(r));
     const loud = (sc.quiet ?? []).filter((r) => s.fired.includes(r));
     const extra = s.fired.filter((r) => !sc.fires.includes(r));
-    const chest = s.chestShown;
+    const chest = s.found();
     const ok = !missing.length && !loud.length && !extra.length && !chest;
     (ok ? say : fail)(`wrong: ${sc.name} -> fired [${s.fired}]${missing.length ? " missing " + missing : ""}${loud.length ? " should stay quiet " + loud : ""}${extra.length ? " unexpected " + extra : ""}${chest ? " CHEST SHOWN" : ""}`);
     for (const p of s.problems) fail(`wrong ${sc.name}: ${p}`);

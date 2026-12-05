@@ -104,7 +104,7 @@ export function sunspire(): Level {
   for (let x = -10; x <= -7; x++) for (let z = 6; z <= 9; z++) set(x, 3, z, (x & 1) === 0 ? mc("white_wool") : mc("orange_wool"));
   set(-9, 1, 8, mc("hay_block[axis=x]"));
   set(-8, 1, 8, mc("hay_block[axis=z]"));
-  set(-9, 1, 7, mc("cauldron"));
+  set(-9, 1, 7, mc("hay_block[axis=y]"));
   set(-8, 1, 7, mc("flower_pot"));
   // ---------- Chest, mobs and triggers ----------
   adventure.chest = { pos: S.chest, cover: mc("chiseled_red_sandstone") };

@@ -138,7 +138,7 @@ export function switchbackMine(): Level {
     }
   for (const z of [-4, 4]) for (let x = -10; x <= -7; x++) if (x === -9 || x === -8) set(x, 2, z, mc("glass_pane[east=true,west=true,north=false,south=false]"));
   set(-9, 1, -3, mc("hay_block[axis=x]"));
-  set(-9, 1, 3, mc("cauldron"));
+  set(-9, 1, 3, mc("hay_block[axis=z]"));
   set(-10, 2, 0, mc("spruce_planks"));
 
   // ---------- The headframe over the old shaft, north-east ----------
