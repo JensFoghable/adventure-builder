@@ -8,6 +8,7 @@ import { brokenLine } from "./brokenline";
 import { carversRiddle } from "./carver";
 import { highwatch } from "./highwatch";
 import { frostfallGlen } from "./frostfall";
+import { toymakersHouse } from "./toymaker";
 
 export const LEGENDARY: { id: string; label: string; make: () => Level }[] = [
   { id: "starfall", label: "Starfall Observatory", make: starfallObservatory },
@@ -19,4 +20,5 @@ export const LEGENDARY: { id: string; label: string; make: () => Level }[] = [
   { id: "carver", label: "The Carver's Riddle", make: carversRiddle },
   { id: "highwatch", label: "The Siege of Highwatch", make: highwatch },
   { id: "frostfall", label: "Frostfall Glen", make: frostfallGlen },
+  { id: "toymaker", label: "The Toymaker's House", make: toymakersHouse },
 ];
