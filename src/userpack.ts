@@ -118,10 +118,9 @@ function tinted(img: CanvasImageSource, w: number, size: number, c: RGB): HTMLCa
   ctx.drawImage(img, 0, 0, w, w, 0, 0, size, size);
   const d = ctx.getImageData(0, 0, size, size);
   for (let i = 0; i < d.data.length; i += 4) {
-    const g = 0.299 * d.data[i] + 0.587 * d.data[i + 1] + 0.114 * d.data[i + 2];
-    d.data[i] = (g * c[0]) / 255;
-    d.data[i + 1] = (g * c[1]) / 255;
-    d.data[i + 2] = (g * c[2]) / 255;
+    d.data[i] = (d.data[i] * c[0]) / 255;
+    d.data[i + 1] = (d.data[i + 1] * c[1]) / 255;
+    d.data[i + 2] = (d.data[i + 2] * c[2]) / 255;
   }
   ctx.putImageData(d, 0, 0);
   return cv;
@@ -212,12 +211,16 @@ export async function loadPack(): Promise<BuiltPack | null> {
   }
 }
 
+const VERSION = "1.21.11";
+
 export async function fetchMinecraft(progress: (text: string) => void): Promise<{ buf: ArrayBuffer; version: string }> {
-  progress("Asking Mojang for the newest version…");
+  progress(`Asking Mojang for Minecraft ${VERSION}…`);
   const manifest = await (await fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")).json();
-  const id: string = manifest.latest.release;
-  const meta = await (await fetch(manifest.versions.find((v: { id: string }) => v.id === id).url)).json();
-  const { url, size } = meta.downloads.client as { url: string; size: number };
+  const entry = manifest.versions.find((v: { id: string }) => v.id === VERSION);
+  if (!entry) throw new Error(`Mojang no longer lists Minecraft ${VERSION}.`);
+  const meta = await (await fetch(entry.url)).json();
+  const { url, size, sha1 } = meta.downloads.client as { url: string; size: number; sha1: string };
+  const id = VERSION;
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(`Mojang's server answered ${res.status}.`);
   const reader = res.body.getReader();
@@ -233,5 +236,7 @@ export async function fetchMinecraft(progress: (text: string) => void): Promise<
   const all = new Uint8Array(got);
   let o = 0;
   for (const p of parts) { all.set(p, o); o += p.length; }
+  const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-1", all))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (sum !== sha1) throw new Error("The download from Mojang did not match its checksum. Try again.");
   return { buf: all.buffer, version: id };
 }

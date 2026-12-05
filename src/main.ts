@@ -440,7 +440,7 @@ function texturePanel(): string {
   return `<section><h3 class="split"><span>Block textures</span><span class="count">Pixel Perfection</span></h3>
     <label class="check"><input type="checkbox" id="tx-own"><span>I own Minecraft: Java Edition and accept the <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noopener">Minecraft EULA</a>.</span></label>
     <button type="button" id="tx-mojang" class="wide" disabled>Use Minecraft's own textures</button>
-    <p class="fine">Downloads the newest Minecraft (about 40 MB) from Mojang's servers into this browser and keeps only the block textures. Nothing is uploaded or shared.</p>
+    <p class="fine">Downloads Minecraft 1.21.11 (31 MB) from Mojang's servers into this browser and keeps only the block textures. Nothing is uploaded or shared.</p>
     <input type="file" id="tx-pick" accept=".zip,.jar" hidden>
     <button type="button" id="tx-file" class="wide">Load a resource pack</button>
     <p class="fine">A Java resource pack (.zip) for Minecraft 1.13 or newer, or a Minecraft .jar from your own computer. Textures larger than 64 pixels are scaled down.</p>

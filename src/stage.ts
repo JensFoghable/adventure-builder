@@ -38,8 +38,8 @@ export class Stage {
   readonly atlas = new Atlas();
   readonly solidMat: THREE.MeshLambertMaterial;
   readonly waterMat: THREE.MeshLambertMaterial;
-  readonly sun = new THREE.DirectionalLight("#fff3e0", 3.4);
-  readonly fill = new THREE.HemisphereLight("#dfeaff", "#b5a68c", 0.95);
+  readonly sun = new THREE.DirectionalLight("#fff3e0", 3.2);
+  readonly fill = new THREE.HemisphereLight("#dfeaff", "#c4b59a", 1.2);
   readonly sky = makeSky(SUN);
   readonly deckMat: THREE.MeshBasicMaterial;
   readonly glowMat: THREE.MeshBasicMaterial;

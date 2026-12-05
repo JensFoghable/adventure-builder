@@ -273,7 +273,8 @@ export class Atlas {
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.magFilter = THREE.NearestFilter;
     this.texture.minFilter = THREE.NearestFilter;
-    this.texture.generateMipmaps = false;
+    this.texture.generateMipmaps = PX > TILE;
+    if (PX > TILE) this.texture.minFilter = THREE.LinearMipmapLinearFilter;
     this.texture.colorSpace = THREE.SRGBColorSpace;
   }
 
