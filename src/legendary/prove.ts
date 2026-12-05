@@ -285,6 +285,10 @@ export function prove(level: Level): { ok: boolean; lines: string[] } {
     }
     return got;
   };
+  for (const h of level.hidden ?? []) {
+    const seen = sight(new Sim(level).w, h.pos);
+    (seen ? fail : say)(`hidden: ${h.note} at ${h.pos} ${seen ? "can be seen from " + seen.dist.toFixed(1) + " before anything is broken" : "cannot be seen at the start"}`);
+  }
   const sim = new Sim(level);
   sim.settle();
   for (const step of level.solve) {
